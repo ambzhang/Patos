@@ -74,6 +74,8 @@ class StandaloneTests(unittest.TestCase):
             bundle.extractall(self.root)
         package, = (path for path in self.root.glob("Patos-Relay-CLI-*") if path.is_dir())
         self.assertEqual((package/"LICENSE").read_bytes(), (RELAY.parent/"LICENSE").read_bytes())
+        for name in ("README.md", "README.en.md"):
+            self.assertEqual((package/name).read_bytes(), (RELAY/"standalone"/name).read_bytes())
         prefix = self.root/"User's CLI"
         (prefix/"bin").mkdir(parents=True)
         existing = prefix/"bin/patos"

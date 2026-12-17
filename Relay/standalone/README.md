@@ -1,5 +1,7 @@
 # Patos Relay CLI
 
+**简体中文** · [English](README.en.md)
+
 独立中继。安装需要 Python 3.9 或更新版本。安装到当前用户目录，无需管理员权限或第三方 Python 包。
 
 ## 安装

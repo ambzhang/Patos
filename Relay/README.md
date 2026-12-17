@@ -1,5 +1,7 @@
 # Patos 协作中继
 
+**简体中文** · [English](README.en.md)
+
 中继支持 macOS、Windows x64 和 Linux。Mac 和 Windows 二进制版自带运行时。macOS 和 Linux 也可以用 Python 3.9 或更新版本运行源码。管理服务只监听本机的 `127.0.0.1:7778`，Windows 默认状态目录为 `%LOCALAPPDATA%\patos\relay`，Mac 和 Linux 为 `~/.local/state/patos/relay`。设置 `PATOS_RELAY_PORT`、`PATOS_RELAY_STATE_DIR` 可覆盖这两个值。Mac 和 Linux 设置 `XDG_STATE_HOME` 时默认路径为其下的 `patos/relay`。
 
 ## macOS 通用二进制

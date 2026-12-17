@@ -37,7 +37,7 @@ def package():
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.write(binary, binary.name)
         archive.write(root.parent/"LICENSE", "LICENSE")
-        for name in ("README.md","install.cmd"):
+        for name in ("README.md", "README.en.md", "install.cmd"):
             archive.write(root/"windows"/name, name)
         license_file = Path(sys.base_prefix)/"LICENSE.txt"
         if license_file.exists():

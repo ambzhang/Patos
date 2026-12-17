@@ -46,7 +46,7 @@ def main():
             subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(framework)], check=True)
             subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--all-architectures", str(framework)], check=True)
         shutil.copy2(relay.parent / "LICENSE", release / "LICENSE")
-        for file in ("install.sh", "README.md"):
+        for file in ("install.sh", "README.md", "README.en.md"):
             shutil.copy2(relay / "macos" / file, release / file)
         python_license = Path(os.__file__).with_name("LICENSE.txt")
         if python_license.is_file():

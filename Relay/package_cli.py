@@ -30,7 +30,7 @@ def main():
         shutil.copy2(source.parent / "LICENSE", folder / "LICENSE")
         for name in FILES:
             shutil.copy2(source / name, runtime / name)
-        for name in ("install.py", "install.sh", "README.md"):
+        for name in ("install.py", "install.sh", "README.md", "README.en.md"):
             shutil.copy2(source / "standalone" / name, folder / name)
         (runtime / "standalone.json").write_text(json.dumps({"version": version}) + "\n", encoding="utf-8")
         staged = Path(temp) / archive.name

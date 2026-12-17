@@ -4,6 +4,7 @@
 !/.gitattributes
 !/LICENSE
 !/README.md
+!/README.en.md
 !/build.sh
 !/Sources/
 !/Checks/

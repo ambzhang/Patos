@@ -1,5 +1,7 @@
 # Patos 局域网中继 · Windows x64
 
+**简体中文** · [English](README.en.md)
+
 适用于 64 位 Windows 10 或 11，使用与 Mac 版 Patos 0.8.19 相同的局域网邀请。无需另装 Python 或 Patos 桌面应用。
 
 ## 首次安装

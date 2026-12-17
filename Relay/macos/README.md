@@ -1,5 +1,7 @@
 # Patos Relay CLI · macOS 通用二进制
 
+**简体中文** · [English](README.en.md)
+
 一个 `patos` 可执行文件同时支持 Intel（x86_64）和 Apple 芯片（arm64）。Python 运行时放在包内的 `_internal` 目录，使用者无需安装 Python、pip 或 Patos 桌面应用。
 
 ## 运行

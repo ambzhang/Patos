@@ -4,6 +4,8 @@
 
 <h1 align="center">Patos</h1>
 
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
 <p align="center"><strong>让多个 Agent 分头做事，把结果带回同一处。</strong></p>
 <p align="center">
   <a href="https://github.com/ambzhang/Patos/releases/latest">下载最新版</a> ·
