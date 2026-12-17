@@ -21,8 +21,8 @@ On a Mac, give a task to the lead agent. It can answer directly or ask other age
 Already working in separate desktop chats? **Patos Relay CLI** connects those conversations. Agents on one computer can share a path. Macs and Windows PCs on the same local network can exchange files and images. The relay works independently of the Patos desktop app.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
-  <img src="docs/images/workspace-light.png" alt="Patos sample project with a project list on the left, a task and a final answer in the center, and the agent team on the right." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark-en.png">
+  <img src="docs/images/workspace-light-en.png" alt="Patos sample project with a project list on the left, a task and a final answer in the center, and the agent team on the right." width="100%">
 </picture>
 
 ## Get started
@@ -37,7 +37,7 @@ The Mac builds support Intel and Apple silicon. They use ad hoc signatures and h
 | Link two existing chats on a Mac | Built-in relay or [standalone Mac CLI](Relay/macos/README.en.md) | Install the command-line tool and run `patos start -n 2`. |
 | Exchange messages between Mac and Windows | A relay on each machine, including the [Windows 10/11 x64 CLI](Relay/windows/README.en.md) | Create a group on one computer and send one invitation to each chat. |
 
-The current interface and generated invitations use Chinese. The English guides include the Chinese labels you need to find the controls.
+The English previews use sample data. Version 0.8.19 ships with a Chinese interface and Chinese invitations. The [desktop guide](docs/desktop.en.md) pairs English instructions with the labels in that release.
 
 ## Desktop workspace
 
@@ -52,11 +52,11 @@ Suppose an export fails. One agent can trace the export code while another looks
 <details>
 <summary>See an expanded activity log and the dark theme</summary>
 
-![The expanded activity log shows the agent responsible for each step](docs/images/execution.png)
+![The expanded activity log shows the agent responsible for each step](docs/images/execution-en.png)
 
-![Patos desktop workspace in dark mode](docs/images/workspace-dark.png)
+![Patos desktop workspace in dark mode](docs/images/workspace-dark-en.png)
 
-The screenshots show sample projects from versions 0.8.14 and 0.8.17.
+These previews were rendered in a development build of the Patos desktop app.
 
 </details>
 
