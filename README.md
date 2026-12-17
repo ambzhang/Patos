@@ -6,6 +6,7 @@
 
 <p align="center"><strong>让多个 Agent 分头做事，把结果带回同一处。</strong></p>
 <p align="center">
+  <a href="https://github.com/ambzhang/Patos/releases/latest">下载最新版</a> ·
   <a href="#桌面工作台">桌面工作台</a> ·
   <a href="#中继-cli">中继 CLI</a> ·
   <a href="docs/desktop.md">桌面指南</a> ·
@@ -24,9 +25,13 @@
 
 ## 从这里开始
 
+**下载 v0.8.19**　[Mac 桌面版](https://github.com/ambzhang/Patos/releases/download/v0.8.19/Patos-0.8.19-macOS-universal2.zip) · [Mac 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.19/Patos-Relay-CLI-0.8.19-macOS-universal2.tar.gz) · [Windows 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.19/Patos-Relay-CLI-0.8.19-Windows-x64.zip) · [SHA-256 校验](https://github.com/ambzhang/Patos/releases/download/v0.8.19/SHA256SUMS.txt)
+
+Mac 版支持 Intel 和 Apple 芯片，使用临时签名，未经 Apple 公证。Windows 版为 x64，未签名。[发行说明](https://github.com/ambzhang/Patos/releases/tag/v0.8.19)包含验证范围和安装提示。
+
 | 想做什么 | 使用哪个版本 | 第一步 |
 | --- | --- | --- |
-| 给多个 Agent 分工，最后只看一份结果 | macOS 13+ 桌面端，Intel 和 Apple 芯片 | [构建桌面端](#从源码构建) → 设置 → Agent 连接配置 |
+| 给多个 Agent 分工，最后只看一份结果 | macOS 13+ 桌面端，Intel 和 Apple 芯片 | 解压并打开 Patos → 设置 → Agent 连接配置 |
 | 让同一台 Mac 上的两个已有对话互通 | 桌面端内置中继或 [macOS 独立 CLI](Relay/macos/README.md) | 安装命令行工具，运行 `patos start -n 2` |
 | 从 Mac 发给 Windows，或从 Windows 发回 Mac | 两台电脑各安装对应的 CLI，支持 [Windows 10/11 x64](Relay/windows/README.md) | 只在一台电脑建组，分别把邀请发到两个对话 |
 
