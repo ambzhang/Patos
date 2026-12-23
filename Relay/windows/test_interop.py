@@ -1,6 +1,7 @@
 """Exercise a Windows EXE under Wine and a native macOS CLI in isolated home directories.
 Run on a Mac connected to a private LAN. Use a disposable WINEPREFIX and pass absolute WINE_BIN, PATOS_EXE and MAC_PATOS paths.
 """
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import json
 import hashlib
@@ -37,7 +38,7 @@ class Peer:
             assert self.home.parent==users and self.home.is_dir()
         self.command = [wine, str(exe)] if windows else [str(mac)]
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("", 0))
             port = s.getsockname()[1]
         loc = winpath if windows else str
         self.env = dict(os.environ, USERPROFILE=loc(root), HOME=str(root), PATOS_DISABLE_DESKTOP="1", PATOS_RELAY_PORT=str(port),
@@ -68,7 +69,8 @@ class Peer:
         if not self.client:
             self.client = subprocess.Popen(self.command+["connector","--client","interop"],
                 stdin=subprocess.PIPE,stdout=subprocess.PIPE,env=self.env)
-        msg = dict(id=5,op=op,chat=self.chat,group=self.gid,**fields)
+        msg = dict(id=5, op=op, chat=self.chat, group=self.gid)
+        msg.update(fields)
         self.client.stdin.write((json.dumps(msg,ensure_ascii=False)+"\n").encode())
         self.client.stdin.flush()
         line = self.client.stdout.readline()
@@ -192,6 +194,104 @@ def check(host_windows):
         print("Same guest: local paths only, mixed group: path + verified bytes OK",flush=True)
 
 
+def check_named_groups():
+    """Each endpoint hosts two groups and joins the other endpoint's two groups."""
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+        root = Path(tmp).resolve()
+        mac_peer = Peer(root/"mac", False)
+        win_peer = Peer(root/"windows", True)
+        peers = [mac_peer, win_peer]
+        for peer in peers:
+            stack.callback(peer.close)
+        groups = []
+        for name, count in (("设计", 2), ("QA Team", 3)):
+            for host, guest in (peers, reversed(peers)):
+                result = json.loads(host.run("start", "-p", name, "-n", str(count), "--json"))
+                assert result["name"] == name and len(result["members"]) == count
+                sessions = []
+                for slot, invite in enumerate(result["members"]):
+                    machine = host if slot == 0 else guest
+                    ticket = invite["instructions"].splitlines()[0]
+                    assert ticket.startswith("PATOS-INVITE L1-")
+                    chat = str(uuid4())
+                    bound = machine.call("bind", chat=chat, invite=ticket, cursor=0)
+                    assert bound["member"] == f"agent-{slot+1}"
+                    sessions.append((machine, dict(chat=chat, group=bound["group"])))
+                assert len({ref["group"] for _, ref in sessions}) == 1
+                groups.append(sessions)
+        assert len({g[0][1]["group"] for g in groups}) == 4
+        for peer in peers:
+            listing = json.loads(peer.run("relay", "list", "--json"))
+            assert {(g["name"], g["bound"], g["count"]) for g in listing} == {
+                ("设计", 2, 2), ("QA Team", 3, 3)}
+            assert len(peer.call("bindings")) == 5
+        print("4 concurrent LAN groups, 10 chats, identical group names on opposite hosts OK", flush=True)
+
+        # One persistent connector per host. Drive both concurrently, sharing event
+        # IDs and filenames to exercise per-group idempotency and queue isolation.
+        def send_from(peer):
+            for index, sessions in enumerate(groups):
+                for slot, (machine, ref) in enumerate(sessions[:2]):
+                    if machine is not peer:
+                        continue
+                    payload = f"消息-{index}-{slot}"
+                    filename = "报告.txt"
+                    folder = peer.home/"Patos"/"Outbox"/ref["group"]/f"agent-{slot+1}"
+                    (folder/filename).write_text(payload, encoding="utf-8")
+                    fields = dict(event="same", to=f"agent-{2-slot}", text=payload,
+                                  files=[filename], **ref)
+                    sent = peer.call("send", **fields)
+                    assert peer.call("send", **fields) == sent
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            list(workers.map(send_from, peers))
+
+        for peer in peers:
+            peer.run("relay", "restart")
+        for index, sessions in enumerate(groups):
+            for slot, (peer, ref) in enumerate(sessions):
+                messages = peer.call("pending", **ref)
+                if slot == 2:
+                    assert not messages
+                    continue
+                message, = messages
+                expected = f"消息-{index}-{1-slot}"
+                assert expected in message["text"]
+                entry, = message["files"]
+                assert entry["sha256"] == hashlib.sha256(expected.encode()).hexdigest()
+                local = entry["path"]
+                if peer.windows:
+                    assert local[:3].lower() == "c:" + chr(92)
+                    file = Path(os.environ["WINEPREFIX"]).resolve()/"drive_c"/local[3:].replace(chr(92), "/")
+                else:
+                    file = Path(local)
+                assert file.is_relative_to(peer.home/"Patos"/"Inbox"/ref["group"])
+                assert file.read_bytes() == expected.encode()
+                peer.call("ack", requestId=message["requestId"], text=message["text"], **ref)
+                assert not peer.call("pending", **ref)
+        print("8 simultaneous transfers: both directions, deduplication, isolated files, restart + ACK OK", flush=True)
+
+        for index, sessions in enumerate(groups):
+            sender, ref = sessions[0]
+            sender.call("send", event="broadcast", to="*", text=f"广播-{index}", **ref)
+        mac_peer.run("start", "-p", "设计", "-n", "2", "--json")
+        win_peer.run("relay", "close", "-p", "QA Team")
+        for index, sessions in enumerate(groups):
+            for recipient, ref in sessions[1:]:
+                if index in (0, 3):
+                    recipient.call("pending", fail=True, **ref)
+                else:
+                    message, = recipient.call("pending", **ref)
+                    assert message["text"].endswith(f"广播-{index}")
+                    recipient.call("ack", requestId=message["requestId"], text=message["text"], **ref)
+                    recipient.call("send", event="after", to="agent-1", text="仍在线", **ref)
+                    host, host_ref = sessions[0]
+                    reply, = host.call("pending", **host_ref)
+                    assert reply["text"].endswith("仍在线")
+                    host.call("ack", requestId=reply["requestId"], text=reply["text"], **host_ref)
+        print("Single-group rotation and closure: stale routes revoked, other groups still deliver OK", flush=True)
+
+
 if __name__ == "__main__":
     check(False)
     check(True)
+    check_named_groups()

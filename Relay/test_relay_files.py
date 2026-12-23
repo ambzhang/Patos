@@ -138,6 +138,17 @@ class FileTests(TestCase):
         with self.assertRaises(MailboxError):files.download(self.row(2),self.box,self.b,m)
         self.assertEqual(userfile.read_text(),"modified")
 
+    def test_other_group_rotation_preserves_file_queue(self):
+        sent = self.send()
+        for _ in range(2):
+            directory, _ = self.state.create_group(["A", "B"], name="other")
+            peer = "Bearer " + json.loads((directory/"agent-2.json").read_text())["token"]
+            with self.assertRaises(MailboxError):
+                self.box.file(peer, "file_read", dict(sent, slot=0, pos=0))
+        self.state.close_group("other")
+        entries = files.download(self.row(2), self.box, self.b, self.msg(self.b))
+        self.assertEqual(Path(entries[0]["path"]).read_bytes(), self.data)
+
     def test_group_replacement_cancels_transfer(self):
         sent=self.send()
         self.state.create_group(["D","E"])

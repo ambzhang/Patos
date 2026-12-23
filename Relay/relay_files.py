@@ -214,11 +214,12 @@ def release(db, mid):
         db.execute("UPDATE relay_batches SET released=1 WHERE mid=?",(mid,))
 
 
-def retire(db, current):
-    db.execute("DELETE FROM relay_path_refs")
-    db.execute("DELETE FROM relay_local_paths WHERE gid<>?",(current,))
-    db.execute("DELETE FROM relay_batches WHERE gid<>?",(current,))
-    db.execute("DELETE FROM relay_file_errors WHERE gid<>?",(current,))
+def retire(db, gid):
+    db.execute("DELETE FROM relay_path_refs WHERE mid IN "
+               "(SELECT id FROM relay_messages WHERE group_id=?)", (gid,))
+    for table in ("relay_local_paths", "relay_batches", "relay_file_errors"):
+        db.execute(f"DELETE FROM {table} WHERE gid=?", (gid,))
+
 
 
 def note_error(state,row,rid,detail):

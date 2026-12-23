@@ -40,7 +40,9 @@ final class PatosStore: ObservableObject {
     @Published private(set) var activeTurnID: UUID?
     @Published private(set) var relayHealth: RelayHealth = .checking
     @Published private(set) var relayProblem: String?
+    @Published private(set) var relayGroups: [RelayGroupSummary] = []
     @Published private(set) var relayGroup: RelayPair?
+    private var relayReadID = UUID()
     @Published private(set) var relayGroupStarting = false
     @Published private(set) var relayGroupError: String?
     @Published private(set) var pendingApproval: ApprovalNotice?
@@ -255,20 +257,21 @@ final class PatosStore: ObservableObject {
 
     var relayService: RelayService { RelayService() }
 
-    func startRelayGroup(count: Int) {
+    func startRelayGroup(count: Int, name: String) {
         guard !relayGroupStarting else { return }
         relayGroupError = nil
         guard PatosCommandLine.isInstalled else {
             relayGroupError = "请先安装命令行工具。"
             return
         }
+        relayReadID = UUID()
         relayGroupStarting = true
         let service = relayService
         Task {
             defer { relayGroupStarting = false }
             do {
                 relayGroup = try await Task.detached(priority: .userInitiated) {
-                    try service.startGroup(count: count)
+                    try service.startGroup(count: count, name: name)
                 }.value
                 relayHealth = .available
                 relayProblem = nil
@@ -278,16 +281,23 @@ final class PatosStore: ObservableObject {
         }
     }
 
-    func refreshRelayGroup() async {
+    func refreshRelayGroup(select name: String? = nil) async {
         guard !relayGroupStarting else { return }
-        let shownDirectory = relayGroup?.directory
+        let request = UUID()
+        relayReadID = request
+        let preferred = name ?? relayGroup?.name
         let service = relayService
         do {
-            let current = try await Task.detached(priority: .utility) { try service.currentGroup() }.value
-            guard !Task.isCancelled, !relayGroupStarting, relayGroup?.directory == shownDirectory else { return }
-            if current?.directory != shownDirectory { relayGroup = current }
+            let (groups, current) = try await Task.detached(priority: .utility) {
+                let groups = try service.groups()
+                let selected = groups.first { $0.name == preferred } ?? groups.first
+                return (groups, try selected.flatMap { try service.currentGroup(name: $0.name) })
+            }.value
+            guard !Task.isCancelled, relayReadID == request else { return }
+            if relayGroups != groups { relayGroups = groups }
+            if current?.directory != relayGroup?.directory { relayGroup = current }
         } catch {
-            // A failed read can occur while the relay is starting. Keep the last loaded group.
+            if name != nil, relayReadID == request { relayGroupError = error.localizedDescription }
         }
     }
 

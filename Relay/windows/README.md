@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md)
 
-适用于 64 位 Windows 10 或 11，使用与 Mac 版 Patos 0.8.19 相同的局域网邀请。无需另装 Python 或 Patos 桌面应用。
+适用于 64 位 Windows 10 或 11，使用与 Mac 版 Patos 0.8.20 相同的局域网邀请。无需另装 Python 或 Patos 桌面应用。
 
 ## 首次安装
 
@@ -18,13 +18,32 @@
 
 - 两台电脑须在同一可互访的私有 IPv4 网段。系统询问网络权限时，请只允许受信任的专用网络。默认 TCP 端口为 7778，不需要向公网映射端口。
 - 若提示「仅限本机」，请检查网卡、无线客户端隔离和防火墙。多网卡时可在 PowerShell 里先用 `$env:PATOS_LAN_IP="192.168.1.20"` 指定本机实际地址，然后重新建组。发起端 IP 改变后需重新生成邀请。
-- `patos relay status` 查看后台状态，`patos relay stop` 停止，`patos start` 恢复服务并保留组。运行 `patos start -n 2` 会替换发起端原来的组，旧邀请和旧绑定随即失效。
+- `patos relay status` 查看后台状态，`patos relay stop` 停止，`patos start` 恢复服务并保留组。
+
+## 同时开启多个组
+
+只在发起端执行以下命令。两台电脑先更新到 0.8.20，并重启桌面客户端。
+
+```sh
+patos start -n 2 -p 设计
+patos start -n 3 -p 研发
+patos relay list
+```
+
+把五份邀请分别发给五个桌面对话。两组可以同时工作。`-n` 指定人数（2–32），`-p` 指定组名。省略组名时使用 `default`，升级前的组也保留在这里。
+
+- `patos relay bindings -p 设计` 查看设计组的绑定和待确认消息。
+- `patos relay current -p 设计` 查看原邀请。仅将邀请发给对应成员。
+- `patos relay close -p 设计` 解散设计组，研发组继续在线。
+
+**重建同名组会使该组的旧邀请、绑定和待投递消息失效。** 只想恢复服务时运行 `patos start`，不带人数。
+
 - 需要原对话读写能力。Codex 使用 MCP 及支持 queue 的本地桌面运行时，Antigravity 使用插件、sidecar 和 agentapi.exe，DeepSeek Harness 使用本机 desktop profile。具体客户端版本与安装位置会影响接入。只有网页或模型 API 时无法自动绑定原桌面对话。可通过 `patos connector --client` 接入其他支持宿主接口的客户端。
 - 默认数据保存在 `%LOCALAPPDATA%\patos\relay`。请勿分享该目录或日志中的敏感内容。局域网邀请会核对发起端的 TLS 证书指纹，管理服务只在本机开放。
 
 ## 互传文件和图片
 
-两端升级到 0.8.19 后重开桌面 Agent。仍只在一端运行 `patos start -n 2`，把两份新邀请分别发到对应对话。随后可以直接说「把设计图和报告发给 Agent 2，请他审阅」。不需要共享目录或额外传输命令。生成新组会替换旧组。
+绑定后可以直接说「把设计图和报告发给 Agent 2，请他审阅」。不需要共享目录或额外传输命令。
 
 同一台电脑、同一用户下使用同一 Patos 中继的对话直接传原文件路径。收件方需要能访问原路径。此时没有收件副本，移动或删除原件会使路径失效。
 

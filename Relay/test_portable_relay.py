@@ -121,6 +121,70 @@ class PortableRelayTests(unittest.TestCase):
         self.assertEqual(self.call("/v2/messages", c)[1], {"messages": []})
         self.assertEqual(self.call(status_url, a)[1]["recipients"][0]["delivered_at"], ack[1]["delivered_at"])
 
+    def test_named_groups_are_independent_across_restart_rotation_and_close(self):
+        self.environment["PATOS_LAN_IP"] = "off"
+        first, second = self.group("start", "-p", "设计", "-n", "2")
+        server = self.call("/status")[1]["instance"]
+        other, peer, extra = self.group("start", "-n", "3", "-p", "工程 2")
+        self.assertEqual(self.call("/status")[1]["instance"], server)
+        self.assertNotEqual(first["group_id"], other["group_id"])
+        state = State(self.root, int(self.url.rsplit(":", 1)[1]))
+        for name, chat in (("设计", "alpha"), ("工程 2", "beta")):
+            current = json.loads(self.cli("relay", "current", "-p", name).stdout)
+            self.assertEqual(current["name"], name)
+            invite = current["members"][0]["instructions"]
+            self.assertIn(f"中继组「{name}」", invite)
+            ticket = invite.splitlines()[0].split()[1]
+            bind_owner(state, "host.fixture", chat, ticket, "", 0)
+        self.assertNotIn("beta", self.cli("relay", "bindings", "-p", "设计").stdout)
+        self.assertIn("beta", self.cli("relay", "bindings", "-p", "工程 2").stdout)
+        self.assertEqual(json.loads(self.cli("relay", "list", "--json").stdout), [
+            {"name": "工程 2", "count": 3, "bound": 1}, {"name": "设计", "count": 2, "bound": 1}])
+        # Same sender, member IDs and request ID. Broadcast must stay within its group.
+        rid = str(uuid4())
+        for sender, text in ((first, "alpha"), (other, "beta")):
+            code, _ = self.call("/v2/messages", sender, dict(to="*", request_id=rid, text=text))
+            self.assertEqual(code, 201)
+        self.assertEqual(self.call("/v2/messages", second)[1]["messages"][0]["text"], "alpha")
+        for invalid in ("", "   ", "../设计", "bad\nname", "x" * 49):
+            self.assertNotEqual(self.cli("start", "-p", invalid, "-n", "2", check=False).returncode, 0)
+        self.assertNotEqual(self.cli("start", "-p", "设计", check=False).returncode, 0)
+        self.assertEqual(self.call("/v2/members", first)[0], 200)
+        self.cli("relay", "restart")
+        self.cli("start", "-n", "2")
+        self.cli("start", "-n", "2")
+        self.assertEqual(self.call("/v2/members", first)[0], 200)
+        self.cli("relay", "pair", "-p", "设计", "甲", "乙")
+        self.assertEqual(self.call("/v2/members", first)[0], 401)
+        self.assertNotIn("alpha", self.cli("relay", "bindings").stdout)
+        self.assertIn("beta", self.cli("relay", "bindings").stdout)
+        self.cli("relay", "close", "-p", "设计")
+        self.assertIsNone(json.loads(self.cli("relay", "current", "-p", "设计").stdout))
+        self.assertNotEqual(self.cli("relay", "close", "-p", "设计", check=False).returncode, 0)
+        for recipient in (peer, extra):
+            message, = self.call("/v2/messages", recipient)[1]["messages"]
+            self.assertEqual(message["text"], "beta")
+            self.assertEqual(self.call("/v2/ack", recipient, {"id": message["id"]})[0], 200)
+        self.assertEqual(self.call("/v2/messages", other, dict(to="agent-2", request_id=str(uuid4()), text="still running"))[0], 201)
+
+    def test_legacy_group_defaults_and_concurrent_creation(self):
+        self.environment["PATOS_LAN_IP"] = "off"
+        old, _ = self.group("start", "-n", "2")
+        self.cli("relay", "stop")
+        with sqlite3.connect(self.root/"mailbox.sqlite3") as db:
+            db.executescript("DROP TRIGGER protect_named_groups; DROP TABLE relay_names;")
+        self.assertEqual(json.loads(self.cli("relay", "list", "--json").stdout)[0]["name"], "default")
+        def start(label):
+            return json.loads(self.cli("start", "-n", "2", "-p", label, "--json").stdout)["name"]
+        labels = ["A", "B", "C"]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            self.assertEqual(list(pool.map(start, labels)), labels)
+        self.assertEqual({g["name"] for g in json.loads(self.cli("relay", "list", "--json").stdout)},
+                         {"default", *labels})
+        self.assertEqual(self.call("/v2/members", old)[0], 200)
+        self.cli("start", "-n", "2", "-p", "default")
+        self.assertEqual(self.call("/v2/members", old)[0], 401)
+
     def test_every_group_entry_retires_previous_routes(self):
         original = json.loads(self.cli("start","-n","3","--json").stdout)
         directory = Path(original["directory"])

@@ -31,6 +31,18 @@ CREATE TABLE IF NOT EXISTS retired_relay_groups (
     group_id TEXT PRIMARY KEY REFERENCES relay_groups(id),
     retired_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS relay_names (
+    name TEXT PRIMARY KEY NOT NULL,
+    group_id TEXT NOT NULL UNIQUE REFERENCES relay_groups(id)
+);
+-- Older clients retire every other group. Abort their entire transaction
+-- rather than allowing them to invalidate named groups in a shared state dir.
+CREATE TRIGGER IF NOT EXISTS protect_named_groups
+BEFORE INSERT ON retired_relay_groups
+WHEN EXISTS (SELECT 1 FROM relay_names WHERE group_id = NEW.group_id)
+BEGIN
+    SELECT RAISE(ABORT, '请升级 Patos 中继工具后再创建协作组。');
+END;
 CREATE TABLE IF NOT EXISTS relay_members (
     group_id TEXT NOT NULL REFERENCES relay_groups(id),
     id TEXT NOT NULL,

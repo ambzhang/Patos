@@ -27,9 +27,9 @@
 
 ## 从这里开始
 
-**下载 v0.8.19**　[Mac 桌面版](https://github.com/ambzhang/Patos/releases/download/v0.8.19/Patos-0.8.19-macOS-universal2.zip) · [Mac 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.19/Patos-Relay-CLI-0.8.19-macOS-universal2.tar.gz) · [Windows 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.19/Patos-Relay-CLI-0.8.19-Windows-x64.zip) · [SHA-256 校验](https://github.com/ambzhang/Patos/releases/download/v0.8.19/SHA256SUMS.txt)
+**下载 v0.8.20**　[Mac 桌面版](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-0.8.20-macOS-universal2.zip) · [Mac 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-Relay-CLI-0.8.20-macOS-universal2.tar.gz) · [Windows 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-Relay-CLI-0.8.20-Windows-x64.zip) · [SHA-256 校验](https://github.com/ambzhang/Patos/releases/download/v0.8.20/SHA256SUMS.txt)
 
-Mac 版支持 Intel 和 Apple 芯片，使用临时签名，未经 Apple 公证。Windows 版为 x64，未签名。[发行说明](https://github.com/ambzhang/Patos/releases/tag/v0.8.19)包含验证范围和安装提示。
+Mac 版支持 Intel 和 Apple 芯片，使用临时签名，未经 Apple 公证。Windows 版为 x64，未签名。[发行说明](https://github.com/ambzhang/Patos/releases/tag/v0.8.20)包含验证范围和安装提示。
 
 | 想做什么 | 使用哪个版本 | 第一步 |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ Mac 版支持 Intel 和 Apple 芯片，使用临时签名，未经 Apple 公证�
 
 先打开并初始化要联动的桌面客户端。每台参与的电脑选择一种方式即可。
 
-- **已有 Patos**，把应用放到长期使用的位置，在「设置 → 命令行工具」点「安装命令行工具」。同一页可以选人数、一键启动并逐份复制邀请。
+- **已有 Patos**，把应用放到长期使用的位置，在「设置 → 命令行工具」点「安装命令行工具」。在同一页填写中继名称、选择人数并启动。通过「查看邀请」切换组，逐份复制邀请。
 - **独立 macOS 二进制包**，解压后进入目录运行 `./install.sh`。保留 `patos` 和同级的 `_internal`。如果终端找不到命令，可运行 `export PATH="$HOME/.local/bin:$PATH"`。
 - **独立 Windows x64 包**，解压后双击 `install.cmd`，也可在 PowerShell 运行 `.\patos.exe install`。安装后重开终端。
 
@@ -91,18 +91,31 @@ patos start -n 2
 2. 在发起端运行 `patos relay bindings` 查看两名成员是否都已绑定。接收端无需重复建组，Agent 无需运行 CLI。
 3. 在第一个对话里说「请把修复方案和测试包发给 Agent 2，请它在 Windows 验证并把截图发回来。」发送与接收按邀请约定进行，无需逐条手动转述。
 
-> [!WARNING]
-> `patos start -n 2`、`patos relay pair` 和页面的「一键启动」都会**新建组并替换旧组**。旧邀请和绑定失效，旧组未投递的消息停止发送。想保留原组，只运行 `patos start`。
+### 同时运行多个中继组（0.8.20 起）
+
+```sh
+patos start -n 2 -p 设计
+patos start -n 3 -p 研发
+patos relay list
+patos relay bindings -p 设计
+patos relay current -p 研发
+```
+
+在发起端运行以上命令，接收端只需安装连接器。将两份设计组邀请和三份研发组邀请分别发到五个桌面对话。每个对话同时绑定一个成员。两个组都可以有 `agent-1`，消息、回执和附件按组隔离。`relay list` 显示本机创建的组和绑定人数。`current` 会输出完整邀请，请勿公开分享。
+
+**同名会重建。** 省略 `-p` 使用 `default`，升级前的组也归入 `default`。重建只使同名组的旧邀请、绑定和待投递消息失效。只恢复服务用 `patos start`。用 `patos relay close -p 设计` 解散设计组，或用 `patos relay stop` 暂停整个服务并保留全部组。
+
+**0.8.20 联测范围**　同一台 Intel Mac 上运行 macOS 原生 CLI 和 Wine 11.0 下的 Windows x64 EXE，通过私有 IPv4 网卡连接，使用独立端口、数据目录和模拟对话。两端各建两个组，四组共 10 个对话同时在线。8 份同名附件经双向发送和重启后逐一校验通过。各端分别重建或解散一组后，其余两组仍可收发。此次未使用两台物理电脑或原生 Windows。
 
 ### 3. 查看状态与传文件
 
 | 命令 | 用途 |
 | --- | --- |
-| `patos start` | 在后台启动或恢复中继，保留当前组 |
+| `patos start` | 在后台启动或恢复中继，保留所有组 |
 | `patos start -n 3` | 新建三人组，人数支持 2 至 32 |
 | `patos relay bindings` | 核对绑定、待确认投递和近期附件错误 |
 | `patos relay status` | 查看本机服务状态 |
-| `patos relay setup` | 为新装的客户端注册连接器，保留当前组 |
+| `patos relay setup` | 为新装的客户端注册连接器，保留所有组 |
 | `patos relay stop` / `patos relay restart` | 停止或重启后台服务 |
 
 **同机**使用同一用户、同一中继时，只传原路径。收件方需要读取权限，文件移动后旧路径会失效。

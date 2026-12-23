@@ -153,10 +153,13 @@ def redeem(state, ticket, owner):
         return {"group": row["gid"], "member": row["member"], "token": json.loads(cfg.read_text())["token"]}
 
 
-def dispatch(state, request):
+def dispatch(state, request, endpoint):
     op = request.get("op")
     if op == "bind":
-        return redeem(state, request.get("invite"), request.get("owner"))
+        ticket = request.get("invite")
+        if not isinstance(ticket, str) or not ticket.startswith(endpoint):
+            raise MailboxError(403, "邀请与当前局域网端点不匹配。")
+        return redeem(state, ticket, request.get("owner"))
     if op not in ("send", "pending", "ack", "peers") + relay_files.OPS:
         raise MailboxError(404, "不支持的局域网操作。")
     token = request.get("token")
@@ -164,8 +167,9 @@ def dispatch(state, request):
         raise MailboxError(401, "需要有效的局域网成员凭据。")
     with state.mailbox.connect() as db:
         valid = db.execute("SELECT 1 FROM relay_members m JOIN desktop_invites i "
-                           "ON m.group_id=i.gid AND m.id=i.member WHERE m.token_hash=? "
-                           "AND i.used_by LIKE 'lan/%'", (digest(token),)).fetchone()
+                           "ON m.group_id=i.gid AND m.id=i.member JOIN lan_host h ON h.gid=i.gid "
+                           "WHERE m.token_hash=? AND h.endpoint=? AND i.used_by LIKE 'lan/%'",
+                           (digest(token), endpoint)).fetchone()
         if not valid:
             raise MailboxError(401, "局域网绑定已失效，请使用新邀请。")
     auth = "Bearer " + token
@@ -192,7 +196,7 @@ class PeerHandler(socketserver.BaseRequestHandler):
         try:
             with self.server.context.wrap_socket(self.request, server_side=True) as channel:
                 try:
-                    result = dispatch(self.server.state, read_frame(channel))
+                    result = dispatch(self.server.state, read_frame(channel), self.server.endpoint)
                     reply = {"result": result}
                 except MailboxError as error:
                     reply = {"error": str(error), "status": error.status}
@@ -224,47 +228,71 @@ class PeerServer(socketserver.ThreadingTCPServer):
 
 
 class Listener:
+    """One listener per active LAN address, shared by groups on that address."""
+
     def __init__(self, state):
         self.state = state
-        self.server = None
-        self.lock = threading.Lock()
+        self.servers = {}
+        self.lock = threading.RLock()
 
     @property
     def endpoint(self):
-        return self.server.endpoint if self.server else ""
+        with self.lock:
+            return next((s.endpoint for s in self.servers.values()), "")
+
+    def _listen(self, iface):
+        key = str(iface.ip)
+        server = self.servers.get(key)
+        if server and server.iface != iface:
+            self._stop(key)
+            server = None
+        if not server:
+            server = PeerServer(self.state, iface)
+            threading.Thread(target=server.serve_forever, args=(0.1,), daemon=True).start()
+            self.servers[key] = server
+        return server.endpoint
+
+    @staticmethod
+    def _report(error):
+        # No invitation, certificate, user path or command arguments in diagnostics.
+        print(f"LAN listener: {type(error).__name__} errno={getattr(error, 'errno', None)}",
+              file=sys.stderr, flush=True)
 
     def prepare(self, selection="", restoring=False):
         with self.lock:
+            if not restoring and selection == "off":
+                return ""
             try:
-                if restoring:
-                    with self.state.mailbox.connect() as db:
-                        row = db.execute("SELECT endpoint FROM lan_host LIMIT 1").fetchone()
-                    if not row:
+                choices = {str(i.ip): i for i in interfaces()}
+                if not restoring:
+                    iface = choices.get(selection) if selection else next(iter(choices.values()), None)
+                    if not iface:
+                        print("LAN listener: interface unavailable", file=sys.stderr, flush=True)
                         return ""
-                    selection = str(unpack(row[0])[0])
-                choices = [] if selection == "off" else interfaces()
-                iface = next((i for i in choices if not selection or str(i.ip) == selection), None)
-                if self.server and self.server.iface == iface:
-                    return self.endpoint
-                if not iface:
-                    self.close()
-                    return ""
-                if self.server and self.server.iface.ip == iface.ip:
-                    self.close()
-                new = PeerServer(self.state, iface)
-                threading.Thread(target=new.serve_forever, args=(0.1,), daemon=True).start()
-                self.close()
-                self.server = new
+                    return self._listen(iface)
+                with self.state.mailbox.connect() as db:
+                    active = {str(unpack(r[0])[0]) for r in db.execute("SELECT DISTINCT endpoint FROM lan_host")}
+                for key in self.servers.keys() - active:
+                    self._stop(key)
+                for key in choices.keys() & active:
+                    try:
+                        self._listen(choices[key])
+                    except (OSError, ValueError, subprocess.SubprocessError) as error:
+                        self._report(error)
                 return self.endpoint
-            except (OSError, ValueError, subprocess.SubprocessError):
-                self.close()
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                self._report(error)
                 return ""
 
+    def _stop(self, key):
+        server = self.servers.pop(key)
+        server.shutdown()
+        server.server_close()
+
     def close(self):
-        if self.server:
-            self.server.shutdown()
-            self.server.server_close()
-            self.server = None
+        with self.lock:
+            for key in list(self.servers):
+                self._stop(key)
 
 
 def request(endpoint, body):

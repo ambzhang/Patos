@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-Use the [Windows x64 ZIP](https://github.com/ambzhang/Patos/releases/download/v0.8.19/Patos-Relay-CLI-0.8.19-Windows-x64.zip) on 64-bit Windows 10 or 11. It includes Python and works independently of the Mac app. Either a Windows PC or a Mac can host the group.
+Use the [Windows x64 ZIP](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-Relay-CLI-0.8.20-Windows-x64.zip) on 64-bit Windows 10 or 11. It includes Python and works independently of the Mac app. Either a Windows PC or a Mac can host the group.
 
 ## Install
 
@@ -16,7 +16,25 @@ Run `patos start -n 2` on **one computer only**. Look for 局域网中继 and tw
 
 Run `patos relay bindings` on the host. Once both chats are bound, give the task in either chat. The connector forwards explicitly addressed messages. Other replies stay in their original conversations. The host must remain online, but you can close the terminal.
 
-**Creating a new group replaces the old one.** Previous invitations and bindings expire, and outstanding deliveries stop. Use `patos start` without a count to keep your group. Run `patos relay status` to check the service or `patos relay stop` to stop it.
+## Run multiple groups
+
+Upgrade both machines to 0.8.20 and restart the desktop clients. Run these commands on the host only.
+
+```sh
+patos start -n 2 -p design
+patos start -n 3 -p engineering
+patos relay list
+```
+
+Send the five invitations to five different chats. Both groups can work at once. Use `-n` for the number of members (2–32) and `-p` for the group name. Omitting the name uses `default`, which also holds your group after an upgrade.
+
+- `patos relay bindings -p design` shows bindings and pending deliveries.
+- `patos relay current -p design` prints the original invitations. Share each one only with its intended recipient.
+- `patos relay close -p design` disbands the design group while engineering stays online.
+
+**Reusing a name invalidates only that group’s previous invitations, bindings and queued messages.** Run `patos start` without a count to resume all groups.
+
+Run `patos relay status` to check the service or `patos relay stop` to stop it.
 
 ## Troubleshooting
 
@@ -27,7 +45,7 @@ Run `patos relay bindings` on the host. Once both chats are bound, give the task
 
 ## Files and images
 
-Use version 0.8.19 on both ends and restart the desktop clients. Once paired, ask an agent to send specific files, for example “Send the diagram and report to Agent 2 for review.”
+Use version 0.8.20 on both ends and restart the desktop clients. Once paired, ask an agent to send specific files, for example “Send the diagram and report to Agent 2 for review.”
 
 - On the same computer, chats using the same user account and relay share the original path. The recipient needs permission to open that file. If the sender moves or deletes it, the path stops working.
 - Across computers, the sending agent needs local file access. It puts authorized files under `Patos/Outbox/<group>/<member>/` in the user’s home directory. Only explicitly listed regular files are transferred. Patos saves verified copies under `Patos/Inbox` in the receiving user’s home directory and delivers their local paths to the chat. The recipient’s client determines whether it can open them. Patos never runs incoming files.

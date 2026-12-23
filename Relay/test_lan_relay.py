@@ -21,6 +21,23 @@ TOOL = Path(os.environ.get("PATOS_TEST_EXECUTABLE") or Path(__file__).with_name(
 
 
 class AddressTests(unittest.TestCase):
+    def test_unavailable_second_interface_keeps_first_listener(self):
+        from unittest.mock import Mock
+        first = IPv4Interface("192.168.7.42/24")
+        second = IPv4Interface("192.168.8.42/24")
+        server = Mock(iface=first, endpoint="first")
+        listener = lan.Listener(None)
+        with patch.object(lan, "interfaces", return_value=[first, second]), \
+                patch.object(lan, "PeerServer", side_effect=[server, OSError("unavailable")]), \
+                patch.object(lan.threading, "Thread"), patch.object(lan.sys, "stderr"):
+            self.assertEqual(listener.prepare(str(first.ip)), "first")
+            self.assertEqual(listener.prepare(str(second.ip)), "")
+            self.assertEqual(listener.prepare("off"), "")
+            self.assertEqual(listener.endpoint, "first")
+            server.shutdown.assert_not_called()
+            listener.close()
+            server.shutdown.assert_called_once()
+
     def test_private_subnet_only(self):
         subnet = IPv4Interface("192.168.2.20/24").network
         for ip in ("0.0.0.0", "127.0.0.1", "169.254.169.254", "192.168.2.255", "192.168.2.0",
@@ -45,14 +62,16 @@ class LANTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        ports = set()
         self.env = []
+        # The relay binds the same port on loopback AND the selected LAN IP.
+        # Probe both, holding the three port reservations until all are chosen.
+        probes = []
         for i in range(3):
-            with socket.socket() as s:
-                s.bind(("127.0.0.1", 0))
-                port = s.getsockname()[1]
-                self.assertNotIn(port, ports)
-                ports.add(port)
+            probe = socket.socket()
+            self.addCleanup(probe.close)
+            probe.bind(("", 0))
+            probes.append(probe)
+            port = probe.getsockname()[1]
             folder = root/str(i)
             folder.mkdir(mode=0o700)
             env = dict(os.environ, HOME=str(folder), CODEX_HOME=str(folder/"codex"),
@@ -62,8 +81,14 @@ class LANTests(unittest.TestCase):
             self.addCleanup(self.cli, i, "relay", "stop")
         self.host = State(self.env[0]["PATOS_RELAY_STATE_DIR"], self.env[0]["PATOS_RELAY_PORT"])
         self.guest = State(self.env[1]["PATOS_RELAY_STATE_DIR"], self.env[1]["PATOS_RELAY_PORT"])
+        for probe in probes:
+            probe.close()
         stdout = self.cli(0, "start", "-n", "2")
-        self.assertIn("局域网中继", stdout)
+        if "局域网中继" not in stdout:
+            # Avoid spilling invitation text into a failed test report.
+            diagnostics = (self.host.path/"relay.log").read_text()
+            self.fail("LAN listener unavailable. " + " ".join(
+                line for line in diagnostics.splitlines() if line.startswith("LAN listener:")))
         self.invites = re.findall(r"^PATOS-INVITE L1-\S+$", stdout, re.M)
         self.assertEqual(len(self.invites), 2)
         self.endpoint = self.invites[0].split()[1][:-32]
@@ -121,6 +146,30 @@ class LANTests(unittest.TestCase):
         self.call(1, "send", **b, event="after", to="agent-1", text="stale", fail=True)
         self.assertEqual(self.call(1, "bindings"), [])
         self.bind(1, 1, "guest", fail=True)
+
+    def test_parallel_lan_groups_and_local_only_creation_keep_other_routes(self):
+        a = self.bind(0, 0, "first-host")
+        b = self.bind(1, 1, "first-guest")
+        output = self.cli(0, "start", "-n", "2", "-p", "研发")
+        self.invites = re.findall(r"^PATOS-INVITE L1-\S+$", output, re.M)
+        c = self.bind(0, 0, "other-host")
+        d = self.bind(1, 1, "other-guest")
+        self.assertIn("研发 · 已绑定 2/2", self.cli(0, "relay", "list"))
+        self.env[0]["PATOS_LAN_IP"] = "off"
+        self.cli(0, "start", "-n", "2", "-p", "本机")
+        self.cli(1, "start", "-n", "2", "-p", "本机")
+        self.assertEqual(len(self.call(1, "bindings")), 2)
+        self.call(0, "send", **a, event="same", to="agent-2", text="first")
+        self.call(0, "send", **c, event="same", to="agent-2", text="second")
+        for receiver, expected in ((b, "first"), (d, "second")):
+            msg, = self.call(1, "pending", **receiver)
+            self.assertTrue(msg["text"].endswith("\n" + expected))
+        self.cli(0, "relay", "restart")
+        self.cli(0, "relay", "close", "-p", "研发")
+        self.call(1, "pending", **d, fail=True)
+        self.call(1, "send", **b, event="after", to="agent-1", text="reply")
+        msg, = self.call(0, "pending", **a)
+        self.assertTrue(msg["text"].endswith("\nreply"))
 
     def test_pin_replay_and_only_invited_members(self):
         corrupt = self.endpoint[:15] + ("0" if self.endpoint[15]!="0" else "1") + self.endpoint[16:]

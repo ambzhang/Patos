@@ -33,7 +33,7 @@ def package():
     pe = struct.unpack_from("<I", data, 0x3c)[0]
     if data[:2] != b'MZ' or data[pe:pe+6] != b'PE\0\0\x64\x86':
         raise RuntimeError("Expected x64 PE")
-    bundle = dest/"Patos-Relay-CLI-0.8.19-Windows-x64.zip"
+    bundle = dest/"Patos-Relay-CLI-0.8.20-Windows-x64.zip"
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.write(binary, binary.name)
         archive.write(root.parent/"LICENSE", "LICENSE")

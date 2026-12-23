@@ -2,7 +2,7 @@
 
 [简体中文](desktop.md) · **English** · [Project home](../README.en.md) · [Relay CLI](../Relay/README.en.md)
 
-Patos runs on macOS 13 or later. The controls in v0.8.19 are in Chinese. This guide includes their on-screen labels.
+Patos runs on macOS 13 or later. The controls in v0.8.20 are in Chinese. This guide includes their on-screen labels.
 
 ## Create a project and choose a team
 
@@ -57,13 +57,13 @@ Under 外观与主题, choose system, light or dark mode. The default uses silve
 
 ## Connect existing desktop chats
 
-Opening Patos starts the local relay. In 设置 → 命令行工具, click 安装命令行工具. Choose 2 to 32 members and click 一键启动, then 复制原文 for each invitation. Alternatively, run `patos start -n 2` for two chats or `patos relay pair "Agent A" "Agent B"` for custom names. Each creates a **new group**, revoking the previous bindings and invitations and stopping previous queued deliveries. To retain a group, run `patos start` without a count.
+Opening Patos starts the local relay. In 设置 → 命令行工具, click 安装命令行工具. Choose 2 to 32 members and click 一键启动, then 复制原文 for each invitation. Alternatively, run `patos start -n 2` for two chats or `patos relay pair "Agent A" "Agent B"` for custom names. Use 中继名称 to name groups and 查看邀请 to switch between them. From 0.8.20, run `patos start -n 2 -p design` and `patos start -n 3 -p engineering` together. Use a different chat for each member. Omitting `-p` selects `default`. Reusing a name invalidates only that group’s invitations, bindings and queued messages. Use `patos relay list` to list groups, `patos relay bindings -p design` to check bindings, `patos relay current -p design` to see invitations, and `patos relay close -p design` to disband only that group.
 
 Use one host. If chats are on different machines, install a relay on both, restart the clients and confirm the host shows 局域网中继. Send each complete, unchanged invitation to its intended conversation. Check `patos relay bindings` for confirmation. The host must remain online. See [LAN setup](../Relay/README.en.md#lan-setup) and [Windows installation](../Relay/windows/README.en.md).
 
 Use 中继工具 at the bottom of the right panel to pair two chats, copy instructions or open the log. The app and CLI use the same relay. Run `patos relay status` to check it or `patos relay usage` for help. The default startup log is `~/.local/state/patos/relay/RelayUsage.md`.
 
-Version 0.8.19 supports files and images between Macs and Windows PCs. Chats sharing a user and local relay can pass paths directly. Across computers, the receiving relay verifies the files and saves them in `Patos/Inbox` under the user’s home directory. See [file transfer limits](../Relay/README.en.md#files-and-images).
+Version 0.8.20 supports files and images between Macs and Windows PCs. Chats sharing a user and local relay can pass paths directly. Across computers, the receiving relay verifies the files and saves them in `Patos/Inbox` under the user’s home directory. See [file transfer limits](../Relay/README.en.md#files-and-images).
 
 ## Computer control
 

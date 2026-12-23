@@ -353,6 +353,16 @@ private struct PatosCommandLineSettings: View {
     @ObservedObject var store: PatosStore
     let palette: PatosPalette
     @AppStorage("patos.relayMemberCount") private var memberCount = 2
+    @State private var groupName = ""
+    private var targetName: String {
+        groupName.isEmpty ? "default" : groupName.trimmingCharacters(in: .whitespaces)
+    }
+    private var startCommand: String {
+        let base = "patos start -n \(memberCount)"
+        if groupName.isEmpty { return base }
+        let quoted = targetName.replacingOccurrences(of: "'", with: "'\\''")
+        return base + " -p '\(quoted)'"
+    }
     @State private var installed = PatosCommandLine.isInstalled
     @State private var relayOnline: Bool?
     @State private var installError: String?
@@ -389,13 +399,18 @@ private struct PatosCommandLineSettings: View {
                 if let installError { Text(installError).foregroundStyle(palette.amber).textSelection(.enabled) }
             }
             SettingsCard(title: "启动协作中继", palette: palette) {
+                TextField("中继名称（留空使用 default）", text: $groupName)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(!installed || store.relayGroupStarting)
                 HStack(spacing: 12) {
                     Picker("Agent 数量", selection: $memberCount) {
                         ForEach(2...32, id: \.self) { Text("\($0)").tag($0) }
                     }
                     .fixedSize()
                     .disabled(!installed || store.relayGroupStarting)
-                    Button("一键启动") { store.startRelayGroup(count: memberCount) }
+                    Button(store.relayGroups.contains { $0.name == targetName } ? "重新生成邀请" : "一键启动") {
+                        store.startRelayGroup(count: memberCount, name: targetName)
+                    }
                         .buttonStyle(.borderedProminent)
                         .disabled(!installed || store.relayGroupStarting)
                     if store.relayGroupStarting {
@@ -406,18 +421,34 @@ private struct PatosCommandLineSettings: View {
                             .font(.caption).foregroundStyle(palette.muted)
                     }
                 }
-                Text(installed ? "生成新组后，旧绑定和邀请码会失效，旧组待投递消息会停止发送。" : "安装命令行工具后即可在这里创建协作组。")
+                Text(installed ? "不同名称的组可同时运行。重新生成只会使同名组的旧绑定、邀请和待投递消息失效。" : "安装命令行工具后即可在这里创建协作组。")
                     .font(.callout).foregroundStyle(palette.muted)
                 HStack(spacing: 6) {
                     Text("终端也可运行").foregroundStyle(palette.muted)
-                    Text(verbatim: "patos start -n \(memberCount)").font(.callout.monospaced()).textSelection(.enabled)
+                    Text(verbatim: startCommand).font(.callout.monospaced()).textSelection(.enabled)
                 }
                 if let error = store.relayGroupError {
                     Text(error).foregroundStyle(palette.amber).textSelection(.enabled)
                 }
             }
+            if !store.relayGroups.isEmpty {
+                HStack {
+                    Text("查看邀请").font(.headline)
+                    Menu(store.relayGroup?.name ?? "选择中继组") {
+                        ForEach(store.relayGroups, id: \.name) { item in
+                            Button("\(item.name) · 已绑定 \(item.bound)/\(item.count)") {
+                                Task { await store.refreshRelayGroup(select: item.name) }
+                            }
+                        }
+                    }
+                    .fixedSize().disabled(store.relayGroupStarting)
+                    Spacer()
+                    Button("刷新") { Task { await store.refreshRelayGroup() } }
+                        .disabled(store.relayGroupStarting)
+                }
+            }
             if let group = store.relayGroup {
-                Text("本次邀请（\(group.members.count) 位 Agent）").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("\(group.name) · \(group.members.count) 位 Agent").font(.headline).accessibilityAddTraits(.isHeader)
                 Text(group.invitationHint)
                     .font(.callout).foregroundStyle(palette.muted)
                 ForEach(group.members.indices, id: \.self) { index in

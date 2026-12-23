@@ -5,12 +5,19 @@ struct RelayLaunch: Sendable {
     let error: String?
 }
 
+struct RelayGroupSummary: Decodable, Sendable, Equatable {
+    let name: String
+    let count: Int
+    let bound: Int
+}
+
 struct RelayPair: Decodable, Sendable {
     struct Member: Decodable, Sendable {
         let name: String
         let instructions: String
     }
 
+    let name: String
     let directory: String
     let members: [Member]
 
@@ -58,18 +65,22 @@ struct RelayService: Sendable {
         }
     }
 
-    func startGroup(count: Int) throws -> RelayPair {
-        let bytes = try invoke(["start", "-n", String(count), "--json"])
+    func startGroup(count: Int, name: String) throws -> RelayPair {
+        let bytes = try invoke(["start", "-n", String(count), "-p", name, "--json"])
         return try JSONDecoder().decode(RelayPair.self, from: bytes)
     }
 
-    func currentGroup() throws -> RelayPair? {
-        let bytes = try invoke(["relay", "current"])
+    func groups() throws -> [RelayGroupSummary] {
+        try JSONDecoder().decode([RelayGroupSummary].self, from: invoke(["relay", "list", "--json"]))
+    }
+
+    func currentGroup(name: String) throws -> RelayPair? {
+        let bytes = try invoke(["relay", "current", "-p", name])
         return try JSONDecoder().decode(RelayPair?.self, from: bytes)
     }
 
-    func pair(_ first: String, _ second: String) throws -> RelayPair {
-        let bytes = try invoke(["relay", "pair", "--json", "--", first, second])
+    func pair(_ first: String, _ second: String, name: String) throws -> RelayPair {
+        let bytes = try invoke(["relay", "pair", "-p", name, "--json", "--", first, second])
         return try JSONDecoder().decode(RelayPair.self, from: bytes)
     }
 

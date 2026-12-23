@@ -6,6 +6,7 @@ struct RelayPairSheet: View {
     let palette: PatosPalette
 
     @Environment(\.dismiss) private var dismiss
+    @State private var groupName = ""
     @State private var first = ""
     @State private var second = ""
     @State private var pairing = false
@@ -17,6 +18,7 @@ struct RelayPairSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("配对 Agent").font(.title2.weight(.semibold))
             if let pair {
+                Text("中继组 · \(pair.name)").font(.headline)
                 Text(pair.invitationHint).fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(palette.muted)
                 ForEach(pair.members.indices, id: \.self) { index in
@@ -33,7 +35,9 @@ struct RelayPairSheet: View {
                     NSWorkspace.shared.open(URL(fileURLWithPath: pair.directory, isDirectory: true))
                 }
             } else {
-                Text("生成新配对后，之前的绑定与邀请码会失效。").foregroundStyle(palette.muted)
+                Text("仅替换同名组的绑定和邀请，其他组继续运行。").foregroundStyle(palette.muted)
+                TextField("中继名称（留空使用 default）", text: $groupName)
+                    .textFieldStyle(.roundedBorder)
                 TextField("第一个 Agent 的名称", text: $first)
                     .textFieldStyle(.roundedBorder)
                 TextField("第二个 Agent 的名称", text: $second)
@@ -62,14 +66,14 @@ struct RelayPairSheet: View {
     }
 
     private func createPair() {
-        let names = (first, second)
+        let names = (first, second, groupName.isEmpty ? "default" : groupName)
         pairing = true
         error = nil
         Task {
             defer { pairing = false }
             do {
                 pair = try await Task.detached(priority: .utility) {
-                    try service.pair(names.0, names.1)
+                    try service.pair(names.0, names.1, name: names.2)
                 }.value
             } catch {
                 self.error = error.localizedDescription

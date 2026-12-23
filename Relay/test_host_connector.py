@@ -20,6 +20,30 @@ class HostTests(TestCase):
     def call(self, client, op, **kwargs):
         return handle(self.state,platform(client),dict(op=op,**kwargs))
 
+    def test_separate_chats_share_clients_but_not_events_or_local_files(self):
+        _, other = self.state.create_group(["Agent 1", "Agent 2"], name="design")
+        def connect(group, slot, chat):
+            invite = group[slot]["instructions"].splitlines()[0]
+            ref = self.call("client", "bind", chat=chat, invite=invite)
+            return dict(chat=chat, group=ref["group"])
+        a = connect(self.members, 0, "a")
+        b = connect(self.members, 1, "b")
+        c = connect(other, 0, "c")
+        d = connect(other, 1, "d")
+        report = Path.home()/"report.txt"
+        report.write_text("fixture")
+        self.call("client", "send", **a, event="1", to="agent-2", files=[str(report)])
+        self.assertFalse(self.call("client", "pending", **d))
+        self.call("client", "send", **c, event="1", to="agent-2", text="design")
+        msg, = self.call("client", "pending", **d)
+        self.assertTrue(msg["text"].endswith("design"))
+        with self.assertRaises(ValueError):
+            self.call("client", "pending", chat="d", group=b["group"])
+        self.state.create_group(["New A", "New B"], name="design")
+        remaining, = self.call("client", "pending", **b)
+        self.assertIn(str(report), remaining["text"])
+        self.assertEqual({r["chat"] for r in self.call("client", "bindings")}, {"a", "b"})
+
     def test_opaque_host_chat_keys_and_end_to_end(self):
         ticket=lambda i:self.members[i]["instructions"].splitlines()[0]
         for m in self.members:

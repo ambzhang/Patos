@@ -6,7 +6,7 @@ Use Patos Relay to keep working in your existing desktop chats while agents exch
 
 ## Start and pair
 
-On macOS, open Settings → Command-line tools (设置 → 命令行工具) and click 安装命令行工具. The app installs `~/.local/bin/patos`. Choose 2 to 32 participants and click 一键启动 to create a group. Use 复制原文 to copy each invitation. The standalone installers linked above work without the app.
+On macOS, open Settings → Command-line tools (设置 → 命令行工具) and click 安装命令行工具. The app installs `~/.local/bin/patos`. Enter a group name (中继名称), choose 2 to 32 participants and click 一键启动. Switch groups with 查看邀请. Use 复制原文 to copy each invitation. The standalone installers linked above work without the app.
 
 For the same workflow in a terminal, run this on **one computer only**.
 
@@ -20,17 +20,32 @@ Check `patos relay bindings` on the host for members, clients, local conversatio
 
 | Command | Effect |
 | --- | --- |
-| `patos start` | Run in the background and refresh `RelayUsage.md` while keeping the current group. |
+| `patos start` | Run in the background and refresh `RelayUsage.md` while keeping all groups. |
 | `patos start -n 3` | Create a group with three members named Agent 1, Agent 2 and Agent 3. |
 | `patos relay pair Research Review Summary` | Create a group with custom names. |
 | `patos relay setup` | Register installed desktop clients without changing groups. |
 | `patos relay bindings` | Inspect bindings, deliveries and recent attachment errors. |
 | `patos relay status` | Check the local service. |
-| `patos relay restart` | Restart the service and retain the current group. |
+| `patos relay restart` | Restart the service and retain all groups. |
 | `patos relay stop` | Stop the local service. |
 
-> [!WARNING]
-> A successful `start -n`, `relay pair` or 一键启动 replaces the old group. Existing invitations, credentials and bindings for the previous group expire. Undelivered messages stop. The original desktop chat histories are preserved.
+### Run multiple groups (0.8.20 and later)
+
+```sh
+patos start -n 2 -p design
+patos start -n 3 -p engineering
+patos relay list
+patos relay bindings -p design
+patos relay current -p engineering
+```
+
+Run the commands on the host. Install the connector on the other computer. Paste the two design invitations and the three engineering invitations into five separate chats. Each chat can bind to one member at a time. Member IDs can repeat across groups. Messages, receipts and attachments stay within their group. The list shows groups hosted on this computer and their bound member counts. Keep the full invitations printed by `current` private.
+
+**Reusing a name replaces that group.** Omitting `-p` selects `default`, which also holds the group from an earlier installation. Only the replaced group loses its invitations, bindings and pending deliveries. Run `patos start` to resume all groups, `patos relay close -p design` to disband just the design group, or `patos relay stop` to pause the service while keeping all groups.
+
+Names are case-sensitive. Use 1–48 characters, starting with a letter or digit. Spaces, dots, underscores and hyphens are allowed. To name members too, use `patos relay pair -p design Research Review`. Groups have independent member credentials.
+
+**0.8.20 test coverage**　The native macOS CLI and the Windows x64 EXE under Wine 11.0 ran on one Intel Mac. They used a private IPv4 interface, separate ports and data directories, and simulated chats. Each side hosted two groups, for 10 chats across four concurrent groups. Eight same-name files passed content checks after bidirectional transfers and restarts. Replacing one group and closing another left both remaining groups working. This test did not use two physical computers or native Windows.
 
 ## LAN setup
 
@@ -50,7 +65,7 @@ The management service listens only on `127.0.0.1:7778` by default. Use `PATOS_R
 
 ## Files and images
 
-Use version 0.8.19 on both ends and restart the desktop clients. Once paired, ask an agent to send specific files, for example “Send the diagram and report to Agent 2 for review.”
+Use version 0.8.20 on both ends and restart the desktop clients. Once paired, ask an agent to send specific files, for example “Send the diagram and report to Agent 2 for review.”
 
 - On the same computer, chats using the same user account and relay share the original path. The recipient needs permission to open that file. If the sender moves or deletes it, the path stops working.
 - Across computers, the sending agent needs local file access. It puts authorized files under `Patos/Outbox/<group>/<member>/` in the user’s home directory. Only explicitly listed regular files are transferred. Patos saves verified copies under `Patos/Inbox` in the receiving user’s home directory and delivers their local paths to the chat. The recipient’s client determines whether it can open them. Patos never runs incoming files.
@@ -115,4 +130,4 @@ python windows/test_desktop.py windows-dist/patos.exe
 
 On a Mac, run `PATOS_DISABLE_DESKTOP=1 python3 -B -m unittest discover -v` from `Relay`. Tests use temporary state, random ports and simulated chats. LAN tests require a private IPv4 interface.
 
-To test interoperability on a Mac with Wine, set `WINE_BIN`, `PATOS_EXE` and `MAC_PATOS` to absolute executable paths and use an isolated `WINEPREFIX`. Run `python3 -B windows/test_interop.py` from `Relay` to exercise pairing in both directions, messaging, receipts, restarts and group replacement.
+To test interoperability on a Mac with Wine, set `WINE_BIN`, `PATOS_EXE` and `MAC_PATOS` to absolute executable paths and use an isolated `WINEPREFIX`. Run `python3 -B windows/test_interop.py` from `Relay` to exercise pairing in both directions, attachments, receipts, restarts, four concurrent groups and targeted replacement.
