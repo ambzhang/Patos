@@ -112,12 +112,17 @@ def check(host_windows):
             fields = dict(event='evt1',to=f"agent-{2-i}",text="跨端消息 🦆 " + str(i))
             first = sender.call("send",**fields)
             assert sender.call("send",**fields)==first
+            receipts = json.loads(sender.run("relay", "receipts", "--json"))
+            assert any(r["id"] == first["id"] and r["state"] == "queued" for r in receipts)
+            assert fields["text"] not in str(receipts)
             [m] = recipient.call("pending")
             assert m["text"].endswith(fields["text"])
             recipient.call("ack",requestId=m["requestId"],text=m["text"]+"?",fail=True)
             assert recipient.call("pending")==[m]
             recipient.call("ack",requestId=m["requestId"],text=m["text"])
             assert recipient.call("pending")==[]
+            receipts = json.loads(sender.run("relay", "receipts", "--json"))
+            assert any(r["id"] == first["id"] and r["state"] == "delivered" for r in receipts)
         print("two-way UTF-8 delivery, deduplication and receipts OK",flush=True)
         assert "PATOS_FILE" in plain and "Outbox" in plain
         for i,(sender,recipient) in enumerate(((a,b),(b,a))):
@@ -291,7 +296,61 @@ def check_named_groups():
         print("Single-group rotation and closure: stale routes revoked, other groups still deliver OK", flush=True)
 
 
+def check_truncated(windows):
+    """Exercise the installed Antigravity hook + worker with no real desktop chats."""
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+        root = Path(tmp).resolve()
+        sender = Peer(root/"sender", windows)
+        host = Peer(root/"host", not windows)
+        stack.callback(host.close)
+        stack.callback(sender.close)
+        data = json.loads(host.run("start", "-n", "2", "--json"))
+        ticket = [entry["instructions"] for entry in data["members"]]
+        assert host.bind(ticket[1].splitlines()[0]) == "agent-2"
+        folder = sender.home/".gemini/antigravity/brain"/sender.chat/".system_generated/logs"
+        folder.mkdir(parents=True)
+        brief = folder/"transcript.jsonl"
+        full = folder/"transcript_full.jsonl"
+        def append(file, row):
+            with file.open("a", encoding="utf-8") as stream:
+                print(json.dumps(row, ensure_ascii=False), file=stream)
+        old = dict(type="PLANNER_RESPONSE", content="PATOS_SEND agent-2 old")
+        append(brief, old)
+        append(full, old)
+        hook = json.loads(sender.run("desktop", "hook", data=dict(
+            conversationId=sender.chat, lastUserInput=ticket[0])))
+        assert "agent-1" in hook["injectSteps"][0]["systemMessage"]["systemMessage"]
+        worker = subprocess.Popen(sender.command + ["desktop", "sidecar"], env=sender.env,
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        try:
+            common = dict(type="PLANNER_RESPONSE", step_index=2, created_at="test", status="DONE")
+            start, middle, end = "A"*2048, "\nPATOS_SEND agent-2 " + "中文 🦆"*500, "B"*2048
+            append(brief, dict(common, truncated_fields=["content"],
+                               content=start+"\n<truncated %d bytes>\n"%len(middle.encode())+end))
+            time.sleep(2)
+            assert not host.call("pending")
+            append(full, dict(common, content=start+middle+end))
+            for _ in range(60):
+                messages = host.call("pending")
+                if messages:
+                    break
+                time.sleep(0.5)
+            message, = messages
+            assert message["text"].partition("\n")[2] == "中文 🦆"*500 + end
+            host.call("ack", requestId=message["requestId"], text=message["text"])
+            rows = json.loads(sender.run("relay","receipts","--json"))
+            assert len(rows)==1 and rows[0]["state"]=="delivered"
+            assert not host.call("pending")
+            print(("Windows" if windows else "Mac") +
+                  " sidecar: long delayed transcript, exact UTF-8, no history, one receipt OK", flush=True)
+        finally:
+            worker.terminate()
+            worker.wait(timeout=20)
+
+
 if __name__ == "__main__":
     check(False)
     check(True)
     check_named_groups()
+    check_truncated(False)
+    check_truncated(True)

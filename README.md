@@ -27,9 +27,9 @@
 
 ## 从这里开始
 
-**下载 v0.8.20**　[Mac 桌面版](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-0.8.20-macOS-universal2.zip) · [Mac 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-Relay-CLI-0.8.20-macOS-universal2.tar.gz) · [Windows 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-Relay-CLI-0.8.20-Windows-x64.zip) · [SHA-256 校验](https://github.com/ambzhang/Patos/releases/download/v0.8.20/SHA256SUMS.txt)
+**下载 v0.8.21**　[Mac 桌面版](https://github.com/ambzhang/Patos/releases/download/v0.8.21/Patos-0.8.21-macOS-universal2.zip) · [Mac 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.21/Patos-Relay-CLI-0.8.21-macOS-universal2.tar.gz) · [Windows 中继 CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.21/Patos-Relay-CLI-0.8.21-Windows-x64.zip) · [SHA-256 校验](https://github.com/ambzhang/Patos/releases/download/v0.8.21/SHA256SUMS.txt)
 
-Mac 版支持 Intel 和 Apple 芯片，使用临时签名，未经 Apple 公证。Windows 版为 x64，未签名。[发行说明](https://github.com/ambzhang/Patos/releases/tag/v0.8.20)包含验证范围和安装提示。
+Mac 版支持 Intel 和 Apple 芯片，使用临时签名，未经 Apple 公证。Windows 版为 x64，未签名。[发行说明](https://github.com/ambzhang/Patos/releases/tag/v0.8.21)包含验证范围和安装提示。
 
 | 想做什么 | 使用哪个版本 | 第一步 |
 | --- | --- | --- |
@@ -91,6 +91,22 @@ patos start -n 2
 2. 在发起端运行 `patos relay bindings` 查看两名成员是否都已绑定。接收端无需重复建组，Agent 无需运行 CLI。
 3. 在第一个对话里说「请把修复方案和测试包发给 Agent 2，请它在 Windows 验证并把截图发回来。」发送与接收按邀请约定进行，无需逐条手动转述。
 
+### 查看发送与送达状态
+
+```sh
+patos relay receipts
+patos relay receipts -p 设计
+patos relay receipts --json
+```
+
+按时间列出最近 100 条状态，不显示正文或邀请码。在建组电脑上用 `-p` 按组名查看。在加入端直接运行第一条命令，可查看本机成员发出的消息，远端组显示组 ID。
+
+- **已发送**表示中继已入队。**已提交**表示客户端已接受请求。**已送达**表示目标对话已确认收到，Agent 可能仍在处理，也可能无需回复。
+- 桌面命令明确失败时，Patos 分别等待 2、8、30 秒，最多重试三次。超时或结果不确定时保留待确认状态，避免重复提交。等待 30 秒后，后续消息可继续投递。
+- 从 0.8.21 起，反重力长回复被截断时，连接器只核对当前新步骤对应的完整记录。若 30 秒内仍无法核对，状态显示「记录不完整 · 未转发」。确认后可请发送方单独重发该条。
+
+升级时两端安装新版，运行 `patos start` 并重开 Agent 客户端。保留已有绑定和读取位置，不回放历史消息。已有组无需重新执行 `start -n`，同名建组会替换绑定。
+
 ### 同时运行多个中继组（0.8.20 起）
 
 ```sh
@@ -105,7 +121,7 @@ patos relay current -p 研发
 
 **同名会重建。** 省略 `-p` 使用 `default`，升级前的组也归入 `default`。重建只使同名组的旧邀请、绑定和待投递消息失效。只恢复服务用 `patos start`。用 `patos relay close -p 设计` 解散设计组，或用 `patos relay stop` 暂停整个服务并保留全部组。
 
-**0.8.20 联测范围**　同一台 Intel Mac 上运行 macOS 原生 CLI 和 Wine 11.0 下的 Windows x64 EXE，通过私有 IPv4 网卡连接，使用独立端口、数据目录和模拟对话。两端各建两个组，四组共 10 个对话同时在线。8 份同名附件经双向发送和重启后逐一校验通过。各端分别重建或解散一组后，其余两组仍可收发。此次未使用两台物理电脑或原生 Windows。
+**0.8.21 联测范围**　同一台 Intel Mac 上运行 macOS 原生 CLI 和 Wine 11.0 下的 Windows x64 EXE，通过私有 IPv4 网卡连接，使用独立端口、数据目录和模拟对话。两端各建两个组，四组共 10 个对话同时在线。8 份同名附件经双向发送和重启后逐一校验通过。各端分别重建或解散一组后，其余两组仍可收发。此次未使用两台物理电脑或原生 Windows。
 
 ### 3. 查看状态与传文件
 

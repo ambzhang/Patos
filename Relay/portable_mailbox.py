@@ -225,9 +225,10 @@ class Mailbox:
     def pending(self, authorization, query):
         fields = parse_qs(query, keep_blank_values=True)
         try:
+            after = int(fields.get("after", ["0"])[0])
             limit = int(fields.get("limit", ["20"])[0])
             wait = int(fields.get("wait", ["0"])[0])
-            if not 1 <= limit <= 100 or not 0 <= wait <= 25:
+            if not 1 <= limit <= 100 or not 0 <= wait <= 25 or not 0 <= after < 2**63:
                 raise ValueError
         except ValueError:
             raise MailboxError(400, "limit 必须为 1–100，wait 必须为 0–25 秒。")
@@ -242,8 +243,8 @@ class Mailbox:
                         "FROM relay_deliveries d JOIN relay_messages m ON m.id = d.message_id "
                         "JOIN relay_members s ON s.group_id = m.group_id AND s.id = m.sender_id "
                         "WHERE d.group_id = ? AND d.recipient_id = ? AND d.delivered_at IS NULL "
-                        "ORDER BY m.id LIMIT ?",
-                        (me["group_id"], me["id"], limit),
+                        "AND m.id > ? ORDER BY m.id LIMIT ?",
+                        (me["group_id"], me["id"], after, limit),
                     ).fetchall()
                     messages = [dict(row) for row in rows]
                     if messages:

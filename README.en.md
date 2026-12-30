@@ -27,9 +27,9 @@ Already working in separate desktop chats? **Patos Relay CLI** connects those co
 
 ## Get started
 
-**Download v0.8.20** · [Mac desktop](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-0.8.20-macOS-universal2.zip) · [Mac Relay CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-Relay-CLI-0.8.20-macOS-universal2.tar.gz) · [Windows Relay CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-Relay-CLI-0.8.20-Windows-x64.zip) · [SHA-256 checksums](https://github.com/ambzhang/Patos/releases/download/v0.8.20/SHA256SUMS.txt)
+**Download v0.8.21** · [Mac desktop](https://github.com/ambzhang/Patos/releases/download/v0.8.21/Patos-0.8.21-macOS-universal2.zip) · [Mac Relay CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.21/Patos-Relay-CLI-0.8.21-macOS-universal2.tar.gz) · [Windows Relay CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.21/Patos-Relay-CLI-0.8.21-Windows-x64.zip) · [SHA-256 checksums](https://github.com/ambzhang/Patos/releases/download/v0.8.21/SHA256SUMS.txt)
 
-The Mac builds support Intel and Apple silicon. They use ad hoc signatures and have not been notarized by Apple. The Windows x64 executable is unsigned. See the [release notes](https://github.com/ambzhang/Patos/releases/tag/v0.8.20) for installation and test coverage.
+The Mac builds support Intel and Apple silicon. They use ad hoc signatures and have not been notarized by Apple. The Windows x64 executable is unsigned. See the [release notes](https://github.com/ambzhang/Patos/releases/tag/v0.8.21) for installation and test coverage.
 
 | Goal | What to install | First step |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ The Mac builds support Intel and Apple silicon. They use ad hoc signatures and h
 | Link two existing chats on a Mac | Built-in relay or [standalone Mac CLI](Relay/macos/README.en.md) | Install the command-line tool and run `patos start -n 2`. |
 | Exchange messages between Mac and Windows | A relay on each machine, including the [Windows 10/11 x64 CLI](Relay/windows/README.en.md) | Create a group on one computer and send one invitation to each chat. |
 
-The English previews use sample data. Version 0.8.20 ships with a Chinese interface and Chinese invitations. The [desktop guide](docs/desktop.en.md) pairs English instructions with the labels in that release.
+The English previews use sample data. Version 0.8.21 ships with a Chinese interface and Chinese invitations. The [desktop guide](docs/desktop.en.md) pairs English instructions with the labels in that release.
 
 ## Desktop workspace
 
@@ -93,6 +93,22 @@ patos start -n 2
 2. On the host, run `patos relay bindings` to confirm that both chats are bound. The receiving computer joins automatically. Neither agent needs to run the CLI.
 3. In the first chat, try “Send the proposed fix and test build to Agent 2. Ask them to verify it on Windows and send a screenshot back.” The agents can continue exchanging task updates without you relaying each turn.
 
+### Check delivery
+
+```sh
+patos relay receipts
+patos relay receipts -p Design
+patos relay receipts --json
+```
+
+These commands show up to 100 recent status entries without message bodies or invitations. On the host, use `-p` with the group name. On a guest, the first command lists outgoing messages for local members and identifies remote groups by ID.
+
+- **Queued** means the relay has the message. **Accepted** means the desktop client accepted the request. **Delivered** means the target conversation acknowledged it. An agent can still be working or may have no reply to send.
+- The relay retries explicit desktop command failures after 2, 8 and 30 seconds. A timeout or uncertain result stays unconfirmed to avoid duplicate submissions. Later messages can proceed after 30 seconds.
+- Starting with 0.8.21, the Antigravity connector checks the matching full record when a new step is truncated. If it cannot verify the step within 30 seconds, the status is `missing`. Check the destination before requesting a new send of that message.
+
+Upgrade both ends, run `patos start` and reopen the agent clients. Bindings and read positions are preserved. The upgrade does not replay history. Running `start -n` again replaces the group with the same name.
+
 ### Run multiple groups (0.8.20 and later)
 
 ```sh
@@ -107,7 +123,7 @@ Run the commands on the host. Install the connector on the other computer. Paste
 
 **Reusing a name replaces that group.** Omitting `-p` selects `default`, which also holds the group from an earlier installation. Only the replaced group loses its invitations, bindings and pending deliveries. Run `patos start` to resume all groups, `patos relay close -p design` to disband just the design group, or `patos relay stop` to pause the service while keeping all groups.
 
-**0.8.20 test coverage**　The native macOS CLI and the Windows x64 EXE under Wine 11.0 ran on one Intel Mac. They used a private IPv4 interface, separate ports and data directories, and simulated chats. Each side hosted two groups, for 10 chats across four concurrent groups. Eight same-name files passed content checks after bidirectional transfers and restarts. Replacing one group and closing another left both remaining groups working. This test did not use two physical computers or native Windows.
+**0.8.21 test coverage**　The native macOS CLI and the Windows x64 EXE under Wine 11.0 ran on one Intel Mac. They used a private IPv4 interface, separate ports and data directories, and simulated chats. Each side hosted two groups, for 10 chats across four concurrent groups. Eight same-name files passed content checks after bidirectional transfers and restarts. Replacing one group and closing another left both remaining groups working. This test did not use two physical computers or native Windows.
 
 ### 3. Check status and share files
 

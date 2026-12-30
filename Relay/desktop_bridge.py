@@ -15,6 +15,7 @@ from uuid import UUID, uuid5, NAMESPACE_URL
 
 import lan_relay
 import relay_files
+import relay_delivery as delivery
 from portable_mailbox import MailboxError, digest
 
 
@@ -70,7 +71,7 @@ CREATE TABLE IF NOT EXISTS desktop_submissions (
 
 def prepare(state):
     with state.mailbox.connect() as db:
-        db.executescript(SCHEMA + lan_relay.SCHEMA)
+        db.executescript(SCHEMA + lan_relay.SCHEMA + delivery.SCHEMA)
         if "scan_from" not in {r["name"] for r in db.execute("PRAGMA table_info(desktop_submissions)")}:
             db.execute("ALTER TABLE desktop_submissions ADD COLUMN scan_from INTEGER NOT NULL DEFAULT 0")
 
@@ -218,8 +219,24 @@ def advance(state, binding, auth, mailbox=None):
     # Keep the legacy idempotency keys for original Codex rollouts and for Antigravity.
     source = f"/{file.name}" if platform == "codex" and not file.stem.endswith("-"+chat) else ""
     start = position = binding["position"]
-    for position, event in events(Path(binding["transcript"]), start):
+    for end, event in events(file, start):
         role, body = visible(event, platform)
+        if (platform == "antigravity" and isinstance(event, dict)
+                and "content" in (event.get("truncated_fields") or [])
+                and (role in ("user", "assistant") or event.get("type") == "SYSTEM_MESSAGE")):
+            # Keep the brief byte cursor and UUIDs. Never iterate old full replies as new events.
+            rid = f"step/{end}"
+            complete = delivery.complete_event(file, event)
+            if complete is None:
+                since = delivery.notice(state, binding, rid, "-", "incomplete")
+                if time.time() - since < delivery.WAIT_SECONDS:
+                    break
+                delivery.notice(state, binding, rid, "-", "missing")
+                position = end
+                continue
+            delivery.notice(state, binding, rid, "-", None)
+            role, body = visible(complete, platform)
+        position = end
         if role == "assistant":
             for i, match in enumerate(OUTBOUND.finditer(body)):
                 key = str(uuid5(NAMESPACE_URL, f"patos/{group}/{member}/{chat}{source}/{position}/{i}"))
@@ -235,9 +252,12 @@ def advance(state, binding, auth, mailbox=None):
                         relay_files.send(binding, mailbox or state.mailbox, auth, payload, info.get("files"))
                     else:
                         (mailbox or state.mailbox).send(auth, payload)
-                except MailboxError as exc:
-                    if exc.status != 400:
+                    delivery.notice(state, binding, key, match[2], None)
+                except (MailboxError, OSError, ValueError) as exc:
+                    if not isinstance(exc, MailboxError) or exc.status not in (400, 409, 413):
+                        delivery.notice(state, binding, key, match[2], "sending")
                         raise
+                    delivery.notice(state, binding, key, match[2], "invalid")
                     if match[1] == "FILE":
                         relay_files.note_error(state,binding,key,str(exc))
         elif role == "user":
@@ -260,7 +280,7 @@ def acknowledge_visible(state, group, member, auth, body, mailbox=None):
             submitted = db.execute("SELECT 1 FROM desktop_submissions WHERE gid=? AND member=? AND message=?",
                                    (group, member, mid)).fetchone()
         if submitted:
-            pending = mailbox.pending(auth, "limit=1")["messages"]
+            pending = mailbox.pending(auth, f"limit=1&after={mid-1}")["messages"]
             if pending and pending[0]["id"] == mid and body.strip() == envelope(
                     group, mid, pending[0]["from_id"], relay_files.display(pending[0], relay_files.locations(
                         {"gid":group,"member":member},pending[0],mailbox))).strip():
@@ -291,7 +311,12 @@ def reconcile(state, binding, auth, mailbox=None):
                 "WHERE s.gid=? AND s.member=? AND d.delivered_at IS NULL", (group,member)
             ).fetchone()[0]
     if offset is not None:
-        for _, row in events(Path(binding["transcript"]), offset):
+        file = Path(binding["transcript"])
+        for _, row in events(file, offset):
+            if (binding["platform"] == "antigravity" and isinstance(row, dict)
+                    and row.get("type") in ("USER_INPUT", "SYSTEM_MESSAGE")
+                    and "content" in (row.get("truncated_fields") or [])):
+                row = delivery.complete_event(file, row)
             role, text = visible(row, binding["platform"])
             if role == "user":
                 acknowledge_visible(state, group, member, auth, text, mailbox)
@@ -303,21 +328,33 @@ def envelope(group, mid, sender, text):
 
 def deliver(state, binding, auth, mailbox=None):
     active = mailbox or state.mailbox
-    messages = active.pending(auth, "limit=1")["messages"]
-    if not messages:
-        return
-    message = messages[0]
-    with state.mailbox.connect() as db:
-        if db.execute("SELECT 1 FROM desktop_submissions WHERE gid=? AND member=? AND message=?",
-                      (binding["gid"],binding["member"],message["id"])).fetchone():
+    group, member = binding["gid"], binding["member"]
+    after = 0
+    while True:
+        messages = active.pending(auth, f"limit=1&after={after}")["messages"]
+        if not messages or messages[0]["id"] <= after:
             return
-    entries = relay_files.download(binding,active,auth,message)
-    # Never hold the group replacement lock across network file transfers.
+        message = messages[0]
+        key = (group, member, message["id"])
+        with state.mailbox.connect() as db:
+            prior = db.execute("SELECT s.state,a.due FROM desktop_submissions s "
+                               "LEFT JOIN desktop_attempts a USING(gid,member,message) "
+                               "WHERE gid=? AND member=? AND message=?", key).fetchone()
+        if not prior or (prior["state"] == "retry" and prior["due"] <= time.time()):
+            break
+        if prior["due"] and prior["due"] > time.time():
+            return
+        # Never replay uncertain submissions, including pre-upgrade failures.
+        # Leave them unacknowledged, but let newer messages pass.
+        after = message["id"]
+    entries = relay_files.download(binding, active, auth, message)
     with delivery_lock(state):
-        deliver_in_group(state,binding,message,entries)
+        status = deliver_in_group(state, binding, message, entries)
+    if status and isinstance(active, lan_relay.RemoteMailbox):
+        active.call("report", {"id": message["id"], "state": status})
 
 
-def deliver_in_group(state,binding,message,entries):
+def deliver_in_group(state, binding, message, entries):
     group, member, chat = (binding[k] for k in ("gid", "member", "chat"))
     key = (group, member, message["id"])
     if binding["platform"] == "antigravity":
@@ -327,32 +364,52 @@ def deliver_in_group(state,binding,message,entries):
         else:
             local = Path.home()/".gemini/antigravity/bin/agentapi"
             binary = str(local) if local.is_file() and os.access(local, os.X_OK) else shutil.which("agentapi")
-        if not binary:
-            return
         cmd = [binary, "send-message", chat]
     else:
         binary = codex_binary()
-        if not binary:
-            return
         cmd = [str(binary), "queue", "--resume", "--thread", chat, "--message"]
+    text = envelope(group, message["id"], message["from_id"], relay_files.display(message, entries))
     with state.mailbox.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM desktop_chats WHERE platform=? AND chat=? AND gid=? AND member=?",
-                          (binding["platform"],chat,group,member)).fetchone():
+                          (binding["platform"], chat, group, member)).fetchone():
             return
-        added = db.execute("INSERT OR IGNORE INTO desktop_submissions(gid,member,message,state,scan_from) "
-                           "VALUES (?,?,?,'submitting',?)", (*key,Path(binding["transcript"]).stat().st_size))
-        if not added.rowcount:
-            return
-    text = envelope(group, message["id"], message["from_id"], relay_files.display(message,entries))
+        row = db.execute("SELECT s.state,a.attempts,a.due FROM desktop_submissions s "
+                         "LEFT JOIN desktop_attempts a USING(gid,member,message) "
+                         "WHERE gid=? AND member=? AND message=?", key).fetchone()
+        if row:
+            if row["state"] != "retry" or row["due"] > time.time():
+                return
+            attempts = row["attempts"] + 1
+            db.execute("UPDATE desktop_submissions SET state='submitting' WHERE gid=? AND member=? AND message=?", key)
+        else:
+            attempts = 1
+            db.execute("INSERT INTO desktop_submissions(gid,member,message,state,scan_from) "
+                       "VALUES (?,?,?,'submitting',?)", (*key, Path(binding["transcript"]).stat().st_size))
+        db.execute("INSERT OR REPLACE INTO desktop_attempts VALUES(?,?,?,?,?)",
+                   (*key, attempts, time.time() + delivery.WAIT_SECONDS))
     try:
+        if not binary:
+            raise FileNotFoundError()
         result = subprocess.run(cmd + [text], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, timeout=30,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        status = "accepted" if result.returncode == 0 else "failed"
-    except (OSError, subprocess.TimeoutExpired):
+        status = "accepted" if result.returncode == 0 else ("unknown" if result.returncode < 0 else "failed")
+    except subprocess.TimeoutExpired:
         status = "unknown"
+    except (OSError, ValueError):
+        status = "failed"
+    due = time.time() + delivery.WAIT_SECONDS
+    if status == "failed":
+        if attempts <= len(delivery.RETRY_SECONDS):
+            status = "retry"
+            due = time.time() + delivery.RETRY_SECONDS[attempts-1]
+        else:
+            due = 0
     with state.mailbox.connect() as db:
         db.execute("UPDATE desktop_submissions SET state=? WHERE gid=? AND member=? AND message=?", (status,*key))
+        db.execute("UPDATE desktop_attempts SET due=? WHERE gid=? AND member=? AND message=?", (due,*key))
+    return status
 
 
 def follow_codex_transcript(state, binding, auth, mailbox=None):
@@ -407,6 +464,7 @@ def worker(state, platform, running=lambda: True):
             lock_file(lock, blocking=False)
         except BlockingIOError:
             return
+        prepare(state)
         reconciled = set()
         while running():
             try:

@@ -9,6 +9,8 @@ import hmac
 from ipaddress import IPv4Address, IPv4Interface
 import json
 import relay_files
+import relay_delivery
+from urllib.parse import parse_qs
 import os
 from pathlib import Path
 import re
@@ -160,7 +162,7 @@ def dispatch(state, request, endpoint):
         if not isinstance(ticket, str) or not ticket.startswith(endpoint):
             raise MailboxError(403, "邀请与当前局域网端点不匹配。")
         return redeem(state, ticket, request.get("owner"))
-    if op not in ("send", "pending", "ack", "peers") + relay_files.OPS:
+    if op not in ("send", "pending", "ack", "peers", "receipts", "report") + relay_files.OPS:
         raise MailboxError(404, "不支持的局域网操作。")
     token = request.get("token")
     if not isinstance(token, str) or not re.fullmatch("[A-Za-z0-9_-]{43}", token):
@@ -173,6 +175,8 @@ def dispatch(state, request, endpoint):
         if not valid:
             raise MailboxError(401, "局域网绑定已失效，请使用新邀请。")
     auth = "Bearer " + token
+    if op in ("receipts", "report"):
+        return relay_delivery.remote_status(state.mailbox, auth, op, request.get("body"))
     if op == "peers":
         return {"members":state.mailbox.peer_ids(auth)}
     if op in relay_files.OPS:
@@ -184,7 +188,10 @@ def dispatch(state, request, endpoint):
         return state.mailbox.send(auth, body)[1]
     if op == "ack":
         return state.mailbox.acknowledge(auth, request.get("body"))
-    result = state.mailbox.pending(auth, "limit=1")
+    after = request.get("body") or 0
+    if type(after) is not int or not 0 <= after < 2**63:
+        raise MailboxError(400, "无效的信箱位置。")
+    result = state.mailbox.pending(auth, f"limit=1&after={after}")
     if any(m.get("files") or m.get("local_ref") for m in result["messages"]) and request.get("files") != 1:
         raise MailboxError(426, "请升级 Patos 以接收附件。")
     return result
@@ -403,7 +410,8 @@ class RemoteMailbox:
         return 200, result
 
     def pending(self, auth, query):
-        result = self.call("pending")
+        after = int(parse_qs(query).get("after", ["0"])[0])
+        result = self.call("pending", after)
         messages = result.get("messages")
         if not isinstance(messages, list) or len(messages) > 1:
             raise ValueError("局域网消息队列无效。")

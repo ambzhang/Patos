@@ -23,6 +23,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 import desktop_bridge
 import lan_relay
 import relay_files
+import relay_delivery
 from desktop_setup import configure
 
 from portable_mailbox import MAX_MEMBERS, Mailbox, MailboxError, digest, member_names, now
@@ -43,6 +44,7 @@ patos relay close -p 设计 仅解散指定组。patos relay stop 暂停整个�
 发起端保持在线，邀请码 24 小时内首次使用有效。
 同机直接传路径。跨机双方均使用 0.8.19 或更新版可互传附件，收件目录为 ~/Patos/Inbox。
 两端自动绑定并收发。patos relay bindings 可查看已绑定的成员和待确认的投递。
+patos relay receipts 查看近期发送和送达状态，支持 -p 组名。已送达仅表示对话收到，不代表 Agent 已回复。
 使用 patos relay status 查看状态，patos relay stop 停止服务。
 """
 
@@ -164,7 +166,7 @@ class State:
         frozen = getattr(sys, "frozen", False)
         if existing:
             compatible = all(existing.get(key) == 1 for key in
-                             ("desktop_protocol", "lan_protocol", "file_protocol", "named_groups"))
+                             ("desktop_protocol", "lan_protocol", "file_protocol", "named_groups", "delivery_status"))
             if compatible and (not frozen or existing.get("runtime") == "binary"):
                 return
             self.stop()
@@ -275,7 +277,7 @@ class State:
         previous = [r["id"] for r in active_groups(db) if r["name"] == name]
         for gid in previous:
             relay_files.retire(db, gid)
-            for table in ("desktop_invites", "desktop_chats", "desktop_submissions", "lan_host"):
+            for table in ("desktop_invites", "desktop_chats", "desktop_submissions", "desktop_attempts", "desktop_reports", "desktop_notices", "lan_host"):
                 db.execute(f"DELETE FROM {table} WHERE gid=?", (gid,))
             db.execute("UPDATE relay_members SET token_hash='retired:' || token_hash WHERE group_id=?", (gid,))
             db.execute("DELETE FROM relay_names WHERE group_id=?", (gid,))
@@ -368,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/status":
                 return 200, {
                     "relay": "running", "version": VERSION, "desktop_protocol": 1, "lan_protocol": 1, "file_protocol": 1,
-                    "lan": self.server.lan.endpoint, "group_replacement": 1, "named_groups": 1,
+                    "lan": self.server.lan.endpoint, "group_replacement": 1, "named_groups": 1, "delivery_status": 1,
                     "runtime": "binary" if getattr(sys, "frozen", False) else "source",
                     "instance": digest(self.server.control_key),
                 }
@@ -452,7 +454,7 @@ def serve_forever(server, state):
 
 def parser():
     commands = argparse.ArgumentParser(prog="patos", description="Patos 本机与局域网协作中继")
-    version = "Patos Relay 0.8.20 · LAN 1 · Files 1" + (" · Windows x64" if sys.platform == "win32" else "")
+    version = "Patos Relay 0.8.21 · LAN 1 · Files 1" + (" · Windows x64" if sys.platform == "win32" else "")
     commands.add_argument("--version", action="version", version=version)
     verbs = commands.add_subparsers(dest="command", required=True)
     if sys.platform == "win32":
@@ -477,7 +479,9 @@ def parser():
     pair = service.add_parser("pair", help="用指定名称创建一个协作组")
     pair.add_argument("--json", action="store_true", help="输出供桌面端使用的接入说明")
     pair.add_argument("names", nargs="+", metavar="名称")
-    for command in (start, pair, current, bindings):
+    receipts = service.add_parser("receipts", help="查看近期发送、送达及失败状态，不显示正文")
+    receipts.add_argument("--json", action="store_true")
+    for command in (start, pair, current, bindings, receipts):
         command.add_argument("-p", metavar="组名", help="中继名称，创建时默认为 default")
     return commands
 
@@ -519,6 +523,27 @@ def main(argv=None):
                 for item in groups:
                     print(f"{item['name']} · 已绑定 {item['bound']}/{item['count']}")
             return 0
+        if action == "receipts":
+            rows = []
+            if state.mailbox.database.is_file():
+                desktop_bridge.prepare(state)
+                with state.mailbox.connect() as db:
+                    labels = {r["id"]: r["name"] for r in active_groups(db)}
+                    if name and name not in labels.values() and not db.execute(
+                            "SELECT 1 FROM lan_routes WHERE gid=?", (name,)).fetchone():
+                        raise ValueError("未找到指定的中继组。")
+                rows = relay_delivery.receipts(state, labels, name)
+            if args.json:
+                print(encode(rows).decode())
+            elif not rows:
+                print("暂无发送记录。")
+            else:
+                from datetime import datetime
+                for row in rows:
+                    stamp = datetime.fromisoformat(row["created_at"]).astimezone().strftime("%m-%d %H:%M:%S")
+                    label = relay_delivery.LABELS.get(row["state"], "等待确认")
+                    print(f"{stamp} · {row['group']} · #{row['id'] or '-'} · {row['sender']} → {row['target']} · {label}")
+            return 0
         if action == "bindings":
             if not state.mailbox.database.is_file():
                 print("还没有绑定桌面对话。")
@@ -552,6 +577,8 @@ def main(argv=None):
                                   "ON d.group_id=s.gid AND d.message_id=s.message AND d.recipient_id=s.member",
                                   "s", "AND d.delivered_at IS NULL"):
                     print(f"{labels.get(row['gid'], row['gid'])} · 等待桌面回执 {row['member']} · 消息 {row['message']} · {row['state']}")
+                for row in scoped("SELECT gid,sender,state FROM desktop_notices n", "n", "ORDER BY created DESC LIMIT 8"):
+                    print(f"{labels.get(row['gid'], row['gid'])} · {row['sender']} · {relay_delivery.LABELS[row['state']]}")
             return 0
         if action == "usage":
             print(USAGE, end="")

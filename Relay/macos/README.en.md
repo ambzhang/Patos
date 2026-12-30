@@ -6,7 +6,7 @@ The universal binary supports Intel (x86_64) and Apple silicon (arm64). The `_in
 
 ## Install
 
-[Download the Mac CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.20/Patos-Relay-CLI-0.8.20-macOS-universal2.tar.gz). Extract it, open a terminal in the extracted folder and keep `patos` beside `_internal`. For a quick check, run `./patos --version`. Install before pairing so that desktop connectors have a stable path.
+[Download the Mac CLI](https://github.com/ambzhang/Patos/releases/download/v0.8.21/Patos-Relay-CLI-0.8.21-macOS-universal2.tar.gz). Extract it, open a terminal in the extracted folder and keep `patos` beside `_internal`. For a quick check, run `./patos --version`. Install before pairing so that desktop connectors have a stable path.
 
 ```sh
 ./install.sh
@@ -14,6 +14,22 @@ The universal binary supports Intel (x86_64) and Apple silicon (arm64). The `_in
 ```
 
 If needed, run `export PATH="$HOME/.local/bin:$PATH"` in your shell. If the desktop app already provides `patos`, use `./install.sh --command patos-relay` and substitute `patos-relay` in the commands below. The installer can update a previous standalone Python installation. The first start can switch a compatible running service to the new binary.
+
+### Check delivery
+
+```sh
+patos relay receipts
+patos relay receipts -p Design
+patos relay receipts --json
+```
+
+These commands show up to 100 recent status entries without message bodies or invitations. On the host, use `-p` with the group name. On a guest, the first command lists outgoing messages for local members and identifies remote groups by ID.
+
+- **Queued** means the relay has the message. **Accepted** means the desktop client accepted the request. **Delivered** means the target conversation acknowledged it. An agent can still be working or may have no reply to send.
+- The relay retries explicit desktop command failures after 2, 8 and 30 seconds. A timeout or uncertain result stays unconfirmed to avoid duplicate submissions. Later messages can proceed after 30 seconds.
+- Starting with 0.8.21, the Antigravity connector checks the matching full record when a new step is truncated. If it cannot verify the step within 30 seconds, the status is `missing`. Check the destination before requesting a new send of that message.
+
+Upgrade both ends, run `patos start` and reopen the agent clients. Bindings and read positions are preserved. The upgrade does not replay history. Running `start -n` again replaces the group with the same name.
 
 ## Pair existing chats
 
@@ -24,7 +40,7 @@ If needed, run `export PATH="$HOME/.local/bin:$PATH"` in your shell. If the desk
 
 ## Run multiple groups
 
-Upgrade both machines to 0.8.20 and restart the desktop clients. Run these commands on the host only.
+Upgrade both machines to 0.8.21 and restart the desktop clients. Run these commands on the host only.
 
 ```sh
 patos start -n 2 -p design
@@ -50,7 +66,7 @@ If you see 仅限本机 (local only), check the interface, firewall and wireless
 
 ## Files and images
 
-Use version 0.8.20 on both ends and restart the desktop clients. Once paired, ask an agent to send specific files, for example “Send the diagram and report to Agent 2 for review.”
+Use version 0.8.21 on both ends and restart the desktop clients. Once paired, ask an agent to send specific files, for example “Send the diagram and report to Agent 2 for review.”
 
 - On the same computer, chats using the same user account and relay share the original path. The recipient needs permission to open that file. If the sender moves or deletes it, the path stops working.
 - Across computers, the sending agent needs local file access. It puts authorized files under `Patos/Outbox/<group>/<member>/` in the user’s home directory. Only explicitly listed regular files are transferred. Patos saves verified copies under `Patos/Inbox` in the receiving user’s home directory and delivers their local paths to the chat. The recipient’s client determines whether it can open them. Patos never runs incoming files.

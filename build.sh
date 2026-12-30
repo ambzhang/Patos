@@ -13,7 +13,7 @@ cp "$source_directory/Resources/Info.plist" "$app/Contents/Info.plist"
 cp "$source_directory/Resources/Patos.icns" "$source_directory/Resources/DuckPointer.png" \
   "$source_directory/Resources/RelayHelp.md" "$app/Contents/Resources/"
 mkdir -p "$app/Contents/Resources/Relay"
-cp "$source_directory/Relay/relay_files.py" "$source_directory/Relay/lan_relay.py" "$source_directory/Relay/host_connector.py" "$source_directory/Relay/deepseek_host.mjs" "$source_directory/Relay/desktop_setup.py" "$source_directory/Relay/desktop_bridge.py" "$source_directory/Relay/portable_mailbox.py" "$source_directory/Relay/portable_relay.py" \
+cp "$source_directory/Relay/relay_delivery.py" "$source_directory/Relay/relay_files.py" "$source_directory/Relay/lan_relay.py" "$source_directory/Relay/host_connector.py" "$source_directory/Relay/deepseek_host.mjs" "$source_directory/Relay/desktop_setup.py" "$source_directory/Relay/desktop_bridge.py" "$source_directory/Relay/portable_mailbox.py" "$source_directory/Relay/portable_relay.py" \
   "$app/Contents/Resources/Relay/"
 install -m 755 "$source_directory/Relay/patos" "$app/Contents/Resources/Relay/patos"
 

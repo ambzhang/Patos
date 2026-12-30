@@ -15,7 +15,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 FILES = (
-    "patos", "relay_files.py", "lan_relay.py", "portable_relay.py", "portable_mailbox.py", "desktop_bridge.py",
+    "patos", "relay_delivery.py", "relay_files.py", "lan_relay.py", "portable_relay.py", "portable_mailbox.py", "desktop_bridge.py",
     "desktop_setup.py", "host_connector.py", "deepseek_host.mjs",
 )
 
